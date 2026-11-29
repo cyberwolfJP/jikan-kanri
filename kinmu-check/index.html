@@ -56,7 +56,7 @@
   .st{display:inline-block;padding:2px 8px;border-radius:6px;font-weight:700;font-size:12px}
   .bar{position:relative;height:16px;background:#efece6;border-radius:4px;min-width:120px;overflow:hidden}
   .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--ok)}
-  .bar i.warn{background:var(--warn)} .bar i.ng{background:var(--ng)}
+  .bar i.warn{background:var(--warn)} .bar i.ng{background:var(--ng)} .bar i.off{background:#c9c4ba}
   .bar span{position:absolute;inset:0;font-size:11px;line-height:16px;font-weight:700;color:#222}
   .bar .lim{position:absolute;top:0;bottom:0;width:2px;background:#222;opacity:.5}
   .note{font-size:12px;color:var(--sub);line-height:1.7;margin-top:18px;background:#fff;border-radius:12px;padding:12px 14px;border:1px solid var(--line)}
@@ -71,7 +71,7 @@
   .sbtn{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:13px;display:flex;gap:6px;align-items:center}
   .sbtn.on{border-color:#22201c;box-shadow:0 0 0 2px #22201c inset;font-weight:700}
   .dot{width:9px;height:9px;border-radius:50%;background:var(--ok)}
-  .dot.warn{background:var(--warn)} .dot.ng{background:var(--ng)} .dot.none{background:#ccc}
+  .dot.warn{background:var(--warn)} .dot.ng{background:var(--ng)} .dot.none,.dot.off{background:#ccc}
   td input.pin{width:92px;padding:5px 6px;border:1px solid #cfc9bd;border-radius:6px;font-size:14px;text-align:center;background:#fffdf5}
   td input.pin:focus{outline:2px solid var(--accent);background:#fff}
   tr.nextm td{background:#f7f6f3}
@@ -114,6 +114,11 @@
     <button class="btn" id="clearBtn">クリア</button>
   </div>
   <div class="files" id="files"></div>
+  <details class="settings no-print" id="targetBox" style="display:block">
+    <summary style="cursor:pointer;font-weight:700">スタッフチェック：28時間の対象者 <span id="targetSum" style="font-weight:400;color:var(--sub)"></span></summary>
+    <div style="margin:8px 0 4px;color:var(--sub)">外国人PAなど28時間ルールの対象者にチェックを入れてください。チェックを外したスタッフは休憩だけを確認します。新しく出てきたスタッフは、はじめは対象になっています。</div>
+    <div id="targetList" style="display:flex;flex-wrap:wrap;gap:6px 14px"></div>
+  </details>
 
   <div id="tabPlan">
     <div class="planbar no-print">
@@ -137,7 +142,8 @@
     ・シフトを回収したら仮組みして、予定の欄に時間を入れます。「6」「5.5」のように実働時間で入れるか、「17-23」「17:00-23:30」のように時間帯で入れます（時間帯の場合、6時間を超えると45分、8時間45分を超えると60分の休憩を引いて計算します）。有給の予定は「有6」「有給5.5」のように頭に「有」を付けて入れると、有給として合計に入ります。<br>
     ・各日から始まる7日間（1日〜7日、2日〜8日…）の予定合計が出るので、上限を超える行がなくなるまで調整してください。月末の行は翌月の初めまで入れて確認できます。<br>
     ・勤怠CSVを読み込むと、同じ名前のスタッフの実績が並び、「見込み」には実績がある日は実績、まだの日は予定を足した合計が出ます。<br>
-    ・入力した予定はこのブラウザに自動で残ります。別の端末に移すときや念のための控えは「控えを保存（ファイル）」を使ってください。予定・有給時間・手修正をまとめて保存します。<br><br>
+    ・入力した予定はこのブラウザに自動で残ります。別の端末に移すときや念のための控えは「控えを保存（ファイル）」を使ってください。予定・有給時間・手修正・28時間の対象者をまとめて保存します。<br>
+    ・28時間ルールの対象者は「スタッフチェック」で選べます。対象外のスタッフは休憩だけを確認し、7日間の合計は灰色で参考表示します。<br><br>
     判定のしかた<br>
     ・休憩：CSVの「労働時間」（休憩を除いた実働）が6時間を超える日は45分以上、8時間を超える日は60分以上の休憩が必要として判定します（労働基準法34条）。上の設定で変更できます。<br>
     ・週28時間：曜日の区切りに関係なく、連続する7日間すべて（1〜7日、2〜8日、3〜9日…）の労働時間合計を計算し、上限を超えていないか確認します。留学生の資格外活動は「どの7日間をとっても28時間以内」が原則のためです。長期休業期間中は別の上限になるので、設定の数値を変えて使ってください。<br>
@@ -257,6 +263,7 @@ function analyze(recs, cfg){
     list.forEach(r=>{ r.paidMin=null; r.paidMissing=false;
       if(r.paid){ const pm=paidMin(e.name,r.key); r.paidMin=pm; r.paidMissing=pm==null; } });
     const W=list.map(r=>(r.work||0)+(r.paidMin||0));
+    const tgt=isTarget(e.name);
     // 休憩判定
     for(const r of list){
       r.req=0;
@@ -272,7 +279,7 @@ function analyze(recs, cfg){
     list.forEach((r,i)=>{
       let s=0; for(let j=Math.max(0,i-6);j<=i;j++) s+=W[j];
       r.win=s; r.winFrom=list[Math.max(0,i-6)].date; r.partial=i<6;
-      r.winLv = s>LIM?"ng":(s>=WARN?"warn":"ok");
+      r.winLv = !tgt?"off":(s>LIM?"ng":(s>=WARN?"warn":"ok"));
       if(s>maxWin.sum) maxWin={sum:s,from:r.winFrom,to:r.date,partial:r.partial};
     });
     // その日に追加できる時間：その日を含む全ての7日間の最大合計
@@ -281,11 +288,11 @@ function analyze(recs, cfg){
       for(let end=i; end<=Math.min(list.length-1,i+6); end++) mx=Math.max(mx,list[end].win);
       r.room=Math.max(0,LIM-mx);
     });
-    const brkNG=list.filter(r=>r.brkNG), miss=list.filter(r=>r.missing&&r.missing.length), paidMiss=list.filter(r=>r.paidMissing);
-    const overWins=list.filter(r=>r.win>LIM), warnWins=list.filter(r=>r.win>=WARN&&r.win<=LIM);
+    const brkNG=list.filter(r=>r.brkNG), miss=list.filter(r=>r.missing&&r.missing.length), paidMiss=tgt?list.filter(r=>r.paidMissing):[];
+    const overWins=tgt?list.filter(r=>r.win>LIM):[], warnWins=tgt?list.filter(r=>r.win>=WARN&&r.win<=LIM):[];
     const total=W.reduce((a,b)=>a+b,0), workDays=list.filter(r=>r.work>0).length;
     const lv = (brkNG.length||overWins.length)?"ng":((warnWins.length||miss.length||paidMiss.length)?"warn":"ok");
-    out.push({...e,list,brkNG,miss,paidMiss,overWins,warnWins,maxWin,total,workDays,lv});
+    out.push({...e,tgt,list,brkNG,miss,paidMiss,overWins,warnWins,maxWin,total,workDays,lv});
   }
   return out.sort((a,b)=>({ng:0,warn:1,ok:2}[a.lv]-{ng:0,warn:1,ok:2}[b.lv])||a.name.localeCompare(b.name,"ja"));
 }
@@ -302,6 +309,12 @@ function hoursToMin(raw){
   return null;
 }
 function paidMin(name,dk){ return hoursToMin(yukyu[ykey(name,dk)]); }
+/* 28時間の対象スタッフ（端末に保存。未設定は対象） */
+const TKEY="kinmu-target-v1";
+let target={};
+try{ target=JSON.parse(localStorage.getItem(TKEY)||"{}")||{}; }catch(_){ target={}; }
+function isTarget(name){ return target[String(name||"").replace(/[\s\u3000]/g,"")]!==false; }
+function saveTarget(){ try{ localStorage.setItem(TKEY,JSON.stringify(target)); }catch(_){} }
 /* 手動修正（端末に保存） */
 const MKEY="kinmu-manual-v1";
 let manual={};
@@ -357,7 +370,8 @@ function render(){
   res.forEach((e,i)=>{
     const chips=[];
     chips.push(e.brkNG.length?`<span class="chip c-ng">休憩不足 ${e.brkNG.length}日</span>`:`<span class="chip c-ok">休憩OK</span>`);
-    if(e.overWins.length) chips.push(`<span class="chip c-ng">${c.limitH}h超え</span>`);
+    if(!e.tgt) chips.push(`<span class="chip" style="background:#eee;color:#777">${c.limitH}h対象外</span>`);
+    else if(e.overWins.length) chips.push(`<span class="chip c-ng">${c.limitH}h超え</span>`);
     else if(e.warnWins.length) chips.push(`<span class="chip c-warn">${c.limitH}h間近</span>`);
     else chips.push(`<span class="chip c-ok">${c.limitH}h以内</span>`);
     if(e.miss.length) chips.push(`<span class="chip c-miss">打刻漏れ ${e.miss.length}日</span>`);
@@ -366,18 +380,18 @@ function render(){
     if(e.paidMiss.length) chips.push(`<span class="chip c-warn">有給時間 未入力 ${e.paidMiss.length}日</span>`);
     h+=`<div class="ov ${e.lv}" onclick="document.getElementById('emp${i}').scrollIntoView({behavior:'smooth'})">
       <div class="nm">${esc(e.name)}</div>
-      <div class="meta">${esc(e.type)}　最大7日合計 ${fmtHM(e.maxWin.sum)}</div>
+      <div class="meta">${esc(e.type)}　${e.tgt?"最大7日合計 "+fmtHM(e.maxWin.sum):"休憩のみチェック"}</div>
       <div class="chips">${chips.join("")}</div></div>`;
   });
   h+='</div>';
 
   res.forEach((e,i)=>{
-    const mw=e.maxWin, mwLv=mw.sum>LIM?"ng":(mw.sum>=c.warnH*60?"warn":"ok");
+    const mw=e.maxWin, mwLv=!e.tgt?"":(mw.sum>LIM?"ng":(mw.sum>=c.warnH*60?"warn":"ok"));
     h+=`<section class="emp" id="emp${i}">
-      <h2>${esc(e.name)}</h2>
+      <h2>${esc(e.name)}${e.tgt?"":' <span class="chip" style="background:#eee;color:#777;font-size:12px">28h対象外</span>'}</h2>
       <div class="files">${esc(e.store)}　${esc(e.type)}　従業員コード ${esc(e.code)}</div>
       <div class="sum">
-        <div class="kpi ${mwLv}"><div class="l">いちばん多い7日間</div><div class="v">${fmtHM(mw.sum)}</div><div class="l">${md(mw.from)}〜${md(mw.to)}${mw.partial?"（前月データなし）":""}</div></div>
+        <div class="kpi ${mwLv}"><div class="l">いちばん多い7日間${e.tgt?"":"（28h対象外）"}</div><div class="v">${fmtHM(mw.sum)}</div><div class="l">${md(mw.from)}〜${md(mw.to)}${mw.partial?"（前月データなし）":""}</div></div>
         <div class="kpi ${e.brkNG.length?"ng":"ok"}"><div class="l">休憩不足の日</div><div class="v">${e.brkNG.length}日</div></div>
         <div class="kpi ${e.miss.length?"warn":"ok"}"><div class="l">打刻漏れ</div><div class="v">${e.miss.length}日</div></div>
         <div class="kpi"><div class="l">期間の労働時間 / 出勤日数</div><div class="v">${fmtHM(e.total)}</div><div class="l">${e.workDays}日</div></div>
@@ -556,10 +570,22 @@ function calcStaff(k, ym, act){
   const lv=v=>v>LIM?"ng":(v>=WARN?"warn":"ok");
   const top=anyAct?mx.fc:mx.plan;
   const hasPlan=Object.keys(p).some(kk=>kk.startsWith(ym)&&p[kk]);
-  return {days,ext,mx,anyAct,lv,LIM,WARN,status:(hasPlan||anyAct)?lv(top):"none"};
+  const tgt=isTarget(k);
+  return {days,ext,mx,anyAct,lv,LIM,WARN,tgt,status:!tgt?"off":(hasPlan||anyAct)?lv(top):"none"};
 }
 
+function renderTargets(){
+  const list=staffKeys();
+  const on=list.filter(([k])=>isTarget(k)).length;
+  $("targetSum").textContent = list.length ? `対象 ${on}人 ／ 全${list.length}人` : "（CSVを読み込むか、スタッフを追加すると表示されます）";
+  $("targetList").innerHTML=list.map(([k,n])=>`<label style="font-size:14px;cursor:pointer"><input type="checkbox" data-k="${esc(k)}" ${isTarget(k)?"checked":""} style="width:18px;height:18px;vertical-align:middle"> ${esc(n)}</label>`).join("");
+  $("targetList").querySelectorAll("input").forEach(cb=>cb.onchange=()=>{
+    if(cb.checked) delete target[cb.dataset.k]; else target[cb.dataset.k]=false;
+    saveTarget(); const y=window.scrollY; render(); renderPlan(); window.scrollTo(0,y);
+  });
+}
 function renderStaff(){
+  renderTargets();
   const ym=$("planMonth").value, act=actualMap(), list=staffKeys();
   if(curStaff&&!list.some(([k])=>k===curStaff)) curStaff=null;
   if(!curStaff&&list.length) curStaff=list[0][0];
@@ -619,9 +645,9 @@ function renderPlan(){
   recalcPlan();
 }
 
-function barHTML(v,LIM,WARN){
-  const lv=v>LIM?"ng":(v>=WARN?"warn":"ok"), pct=Math.min(100,v/(LIM*1.15)*100);
-  return `<div class="bar"><i class="${lv}" style="width:${pct}%"></i><b class="lim" style="left:${100/1.15}%"></b><span>${fmtHM(v)}${v>LIM?"　"+fmtHM(v-LIM)+"超過":""}</span></div>`;
+function barHTML(v,LIM,WARN,off){
+  const lv=off?"off":(v>LIM?"ng":(v>=WARN?"warn":"ok")), pct=Math.min(100,v/(LIM*1.15)*100);
+  return `<div class="bar"><i class="${lv}" style="width:${pct}%"></i><b class="lim" style="left:${100/1.15}%"></b><span>${fmtHM(v)}${v>LIM&&!off?"　"+fmtHM(v-LIM)+"超過":""}</span></div>`;
 }
 function recalcPlan(){
   const ym=$("planMonth").value, act=actualMap();
@@ -631,8 +657,8 @@ function recalcPlan(){
     if(net) net.innerHTML = x.pinfo.err?'<span class="bad">入力を確認</span>' : (x.pinfo.paid?`有給 ${fmtHM(x.plan)}`:x.pinfo.range?`実働 ${fmtHM(x.plan)}（休憩${x.pinfo.brk}分）`:"");
     const a=$("act"+i); if(a) a.textContent = x.hasAct ? (x.paidAct?"有給 "+fmtHM(x.act):(x.act?fmtHM(x.act):"休")) : "";
     if(x.next){ ["p7","a7","f7"].forEach(id=>{const el=$(id+i); if(el) el.innerHTML="";}); return; }
-    $("p7"+i).innerHTML=barHTML(x.p7,c.LIM,c.WARN);
-    if(c.anyAct){ $("a7"+i).innerHTML=x.a7==null?"":fmtHM(x.a7); $("f7"+i).innerHTML=barHTML(x.f7,c.LIM,c.WARN); }
+    $("p7"+i).innerHTML=barHTML(x.p7,c.LIM,c.WARN,!c.tgt);
+    if(c.anyAct){ $("a7"+i).innerHTML=x.a7==null?"":fmtHM(x.a7); $("f7"+i).innerHTML=barHTML(x.f7,c.LIM,c.WARN,!c.tgt); }
   });
   const ngP=c.days.filter(x=>!x.next&&x.p7>c.LIM).length, ngF=c.days.filter(x=>!x.next&&x.f7>c.LIM).length;
   const k=(cls,l,v,s)=>`<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${s?`<div class="l">${s}</div>`:""}</div>`;
@@ -650,7 +676,7 @@ function renderPlanOverview(ym,act){
   let h=`<section class="emp" id="planOverview"><h2>全員の一覧</h2><div class="tbl-wrap"><table style="min-width:0"><thead><tr><th>スタッフ</th><th>予定の最大7日間計</th><th>見込みの最大7日間計</th><th>判定</th></tr></thead><tbody>`;
   list.forEach(([k,n])=>{
     const c=calcStaff(k,ym,act);
-    const lab={ng:'<span class="st c-ng">上限超え</span>',warn:'<span class="st c-warn">注意</span>',ok:'<span class="st c-ok">OK</span>',none:'<span class="files">予定なし</span>'}[c.status];
+    const lab={ng:'<span class="st c-ng">上限超え</span>',warn:'<span class="st c-warn">注意</span>',ok:'<span class="st c-ok">OK</span>',none:'<span class="files">予定なし</span>',off:'<span class="files">28h対象外</span>'}[c.status];
     h+=`<tr><td class="l">${esc(n)}</td><td>${fmtHM(c.mx.plan)}</td><td>${c.anyAct?fmtHM(c.mx.fc):"-"}</td><td>${lab}</td></tr>`;
   });
   return h+`</tbody></table></div></section>`;
@@ -664,7 +690,7 @@ function renderPlanOverview(ym,act){
     if(!plan.staff[k]) plan.staff[k]={name:n,d:{}}; curStaff=k; $("newStaff").value=""; savePlan(); renderPlan(); };
   $("addStaff").onclick=add; $("newStaff").addEventListener("keydown",e=>{if(e.key==="Enter")add();});
   $("exportPlan").onclick=()=>{
-    const blob=new Blob([JSON.stringify({...plan,yukyu,manual},null,1)],{type:"application/json"});
+    const blob=new Blob([JSON.stringify({...plan,yukyu,manual,target},null,1)],{type:"application/json"});
     const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="shift-yotei-"+dkey(new Date())+".json"; a.click();
   };
   $("importPlanBtn").onclick=()=>$("importPlan").click();
@@ -674,6 +700,7 @@ function renderPlanOverview(ym,act){
       for(const k in d.staff){ if(!plan.staff[k]) plan.staff[k]={name:d.staff[k].name,d:{}}; Object.assign(plan.staff[k].d,d.staff[k].d||{}); }
       if(d.yukyu){ Object.assign(yukyu,d.yukyu); try{ localStorage.setItem(YKEY,JSON.stringify(yukyu)); }catch(_){} }
       if(d.manual){ Object.assign(manual,d.manual); saveManual(); }
+      if(d.target){ Object.assign(target,d.target); saveTarget(); }
       savePlan(); render(); renderPlan(); }catch(_){ alert("予定ファイルを読み込めませんでした"); }
     e.target.value="";
   };
