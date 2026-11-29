@@ -116,7 +116,7 @@
     ・追加できる時間：その日にあと何時間入れても、その日を含むどの7日間も上限を超えないかの目安です。シフトを組むときに使えます。<br>
     ・有給の日も7日間の合計に含めます。CSVで勤務種別が「有休」の日は、表の「労働」欄に有給の時間（例：6、5.5、5:30）を入れてください。入れるまでは「未入力」と表示します。入れた時間はこのブラウザに残ります。<br>
     ・28時間ルールの対象者は「スタッフチェック」で選べます。対象外のスタッフは休憩だけを確認し、7日間の合計は灰色で参考表示します。<br>
-    ・入力した有給時間・手修正・対象者はこのブラウザに自動で残ります。別の端末に移すときや念のための控えは「控えを保存」を使ってください。<br>
+    ・読み込んだCSV、入力した有給時間・手修正・対象者はこのブラウザに自動で残り、画面を更新しても消えません。同じ名前のCSVを読み込むと新しい方に置き換わります。読み込んだCSVを消すときは「クリア」を押してください。別の端末に移すときや念のための控えは「控えを保存」を使ってください。<br>
     ・打刻漏れや打刻ミスは、各日の「修正」から出勤・退勤・休憩・労働時間、または有給・休みに直せます。直した日は「手修正」と表示され、CSVを読み込み直しても修正が優先されます。「CSVに戻す」で元に戻せます。<br>
     ・退勤や休憩終了の打刻がない日は「打刻漏れ」として表示し、直すまで合計には入れていません。<br>
     ・読み込んだ月の初めの数日は、前月分がないと7日間の合計が少なく見えます（表に「前月データなし」と出ます）。<br>
@@ -215,7 +215,7 @@ function analyze(recs, cfg){
     if(!byEmp.has(r.code)) byEmp.set(r.code,{code:r.code,name:r.name,type:r.type,store:r.store,days:new Map()});
     const e=byEmp.get(r.code);
     const prev=e.days.get(r.key);
-    if(!prev || (r.worked && !prev.worked)) e.days.set(r.key,r); // 重複は打刻ありを優先
+    e.days.set(r.key,r); // 同じ日が複数あるときは後から読み込んだCSVを優先
   }
   const LIM=cfg.limitH*60, WARN=cfg.warnH*60;
   const out=[];
@@ -319,14 +319,30 @@ async function readFile(file){
   if(text.charCodeAt(0)===0xFEFF) text=text.slice(1);
   return text;
 }
+/* 読み込んだCSVは端末に保存し、開き直しても残す */
+const CKEY="kinmu-csv-v1";
+let csvFiles=[]; // [{name,text,at}]
+function rebuild(){
+  allRecs=[]; fileNames=[];
+  for(const f of csvFiles){
+    try{ const recs=extractRecords(parseCSV(f.text)); allRecs=allRecs.concat(recs); fileNames.push(f.name+"（"+recs.length+"行）"); }
+    catch(err){ fileNames.push(f.name+"（読み込めませんでした）"); }
+  }
+}
+function saveCsv(){
+  try{ localStorage.setItem(CKEY,JSON.stringify(csvFiles)); return true; }
+  catch(_){ alert("端末に保存できませんでした。画面を更新すると読み込んだCSVは消えます"); return false; }
+}
 async function handleFiles(files){
   for(const f of files){
     try{
-      const recs=extractRecords(parseCSV(await readFile(f)));
-      allRecs=allRecs.concat(recs); fileNames.push(f.name+"（"+recs.length+"行）");
+      const text=await readFile(f);
+      extractRecords(parseCSV(text)); // 形式チェック
+      csvFiles=csvFiles.filter(x=>x.name!==f.name&&x.text!==text); // 同じファイルは新しい方に置き換え
+      csvFiles.push({name:f.name,text,at:Date.now()});
     }catch(err){ alert(f.name+" を読み込めませんでした："+err.message); }
   }
-  render();
+  saveCsv(); rebuild(); render();
 }
 
 function render(){
@@ -502,7 +518,11 @@ document.addEventListener("dragover",e=>e.preventDefault());
 document.addEventListener("drop",e=>e.preventDefault());
 ["limitH","warnH","t1","b1","t2","b2"].forEach(id=>$(id).addEventListener("input",render));
 $("printBtn").onclick=()=>window.print();
-$("clearBtn").onclick=()=>{ allRecs=[]; fileNames=[]; render(); };
+$("clearBtn").onclick=()=>{
+  if(csvFiles.length&&!confirm("読み込んだCSVを消しますか？（有給時間・手修正・対象者の設定は残ります）")) return;
+  csvFiles=[]; try{ localStorage.removeItem(CKEY); }catch(_){} rebuild(); render(); };
+try{ csvFiles=JSON.parse(localStorage.getItem(CKEY)||"[]")||[]; }catch(_){ csvFiles=[]; }
+rebuild();
 render();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
