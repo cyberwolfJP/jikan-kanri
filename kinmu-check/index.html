@@ -243,7 +243,7 @@ function analyze(recs, cfg, ym){
     for(let d=new Date(first); d<=last; d=addDays(d,1)){
       const k=dkey(d);
       const r=e.days.get(k)||{date:new Date(d),key:k,work:null,brk:0,missing:[],worked:false,kind:""};
-      list.push(applyManual(r,e.name));
+      list.push({...applyManual(r,e.name)}); // 計算用の写し（元データに目安などを書き込まない）
     }
     list.forEach(r=>{ r.paidMin=null; r.paidMissing=false;
       if(r.paid){ const pm=paidMin(e.name,r.key); r.paidMin=pm; r.paidMissing=pm==null; } });
@@ -275,8 +275,8 @@ function analyze(recs, cfg, ym){
     // 目安：この月に終わる7日間がすべて上限以内になるよう、勤務日の時間を減らす案（実績は変えない）
     const sug=[], moves=[];
     if(tgt){
-      // まずは1日3時間を残す範囲で減らし、それでも足りないときだけ休みにする
-      const MINSHIFT=180;
+      // 減らしても1日4時間は残す。それでも収まらないときだけ、その日をまるごと休みにする
+      const MINSHIFT=240;
       // 減らすのも移すのも、表示している月の中の日だけ（前月の日は動かさない）
       const w=W.slice(), soft=list.map((r,j)=>inM[j]?Math.max(0,(r.work||0)-MINSHIFT):0), hard=list.map((r,j)=>inM[j]?(r.work||0):0);
       let canCut=soft, phase=0;
@@ -295,7 +295,7 @@ function analyze(recs, cfg, ym){
           break;
         }
         const need=Math.max(...over.filter(i=>best<=i&&best>=i-6).map(i=>sm[i]-LIM));
-        const cut=Math.min(canCut[best],need);
+        const cut=phase===1?canCut[best]:Math.min(canCut[best],need); // 4時間未満の勤務は作らない
         w[best]-=cut; canCut[best]-=cut;
         const r=list[best];
         r.sugCut=(r.sugCut||0)+cut; r.sugWork=(r.work||0)-r.sugCut;
@@ -316,7 +316,7 @@ function analyze(recs, cfg, ym){
             const room=Math.min(LIM-mx, MAXDAY-w[j]);
             const isWork=w[j]>0;
             if(room<30) continue;
-            if(!isWork&&(room<MINSHIFT||rest<MINSHIFT)) continue; // 休みの日に入れるのは3時間以上入れるときだけ
+            if(!isWork&&(room<MINSHIFT||rest<MINSHIFT)) continue; // 休みの日に入れるのは4時間以上入れるときだけ
             cands.push({j,room,isWork,all:room>=rest,dist:Math.abs(j-si)});
           }
           if(!cands.length) break;
@@ -493,8 +493,10 @@ function render(){
           ${e.moves.map(m=>`<tr><td>${dd(m.from)}</td><td>${fmtHM(m.from.work)} → <b>${m.from.sugWork>0?fmtHM(m.from.sugWork):"休み"}</b></td>
             <td class="bad">${fmtHM(m.amt)}</td><td>→</td><td class="sugv">${dd(m.to)}</td>
             <td>${m.to.work?fmtHM(m.to.work):"休み"} → <b>${fmtHM(m.to.addWork)}</b></td></tr>`).join("")}
+          ${e.sug.filter(r=>r.unmoved>0).map(r=>`<tr><td>${dd(r)}</td><td>${fmtHM(r.work)} → <b>${r.sugWork>0?fmtHM(r.sugWork):"休み"}</b></td>
+            <td class="bad">${fmtHM(r.unmoved)}</td><td>→</td><td colspan="2" style="color:var(--sub)">移せる日がないので減らす</td></tr>`).join("")}
           </tbody></table>`;
-        h+=`<div class="sugn" style="color:var(--ink);font-size:13px">${left>0?`${fmtHM(moved)} を振り替え、残りの ${fmtHM(left)} は振り替え先がないので減らせば`:`はみ出た ${fmtHM(tot)} をすべて振り替えれば`}、労働時間${left>0?"を":"の合計を変えずに"}この月のどの7日間も${c.limitH}時間以内に収まりました。</div>`;
+        h+=`<div class="sugn" style="color:var(--ink);font-size:13px">${left>0?`${fmtHM(moved)} を振り替えて、移せる日がない ${fmtHM(left)} を減らせば`:`はみ出た ${fmtHM(tot)} をすべて振り替えれば、労働時間の合計を変えずに`}この月のどの7日間も${c.limitH}時間以内に収まりました。</div>`;
       }else{
         h+=`<div class="sugn" style="color:var(--ink);font-size:13px">この月の中には、はみ出た時間を受け入れられる日がありませんでした。下の「減らす場合」をご覧ください。</div>`;
       }
@@ -502,7 +504,7 @@ function render(){
         <table class="sugtbl" style="margin-top:6px"><thead><tr><th>日付</th><th>実際の労働</th><th></th><th>目安</th><th>減らす時間</th></tr></thead><tbody>
         ${e.sug.map(r=>`<tr><td>${dd(r)}</td><td>${fmtHM(r.work)}</td><td>→</td><td class="sugv">${r.sugWork>0?fmtHM(r.sugWork):"休み"}</td><td class="bad">−${fmtHM(r.sugCut)}</td></tr>`).join("")}
         </tbody></table></details>
-        <div class="sugn">はみ出た7日間に重なるこの月の日を1日3時間以上は残して減らし（前月の日は動かしません）、その分を近い日から、1日8時間まで・どの7日間も${c.limitH}時間を超えない範囲で移す案です。休みの日に入れる場合は3時間以上入れられる日だけを選びます。実際の勤怠記録は変わりません。表の「労働」欄にも目安を表示しています。</div></div>`;
+        <div class="sugn">はみ出た7日間に重なるこの月の日を1日4時間以上は残して減らし（それでも収まらないときはその日を休みにします。前月の日は動かしません）、その分を近い日から、1日8時間まで・どの7日間も${c.limitH}時間を超えない範囲で移す案です。休みの日に入れる場合は4時間以上入れられる日だけを選びます。実際の勤怠記録は変わりません。表の「労働」欄にも目安を表示しています。</div></div>`;
     }
 
     h+=`<div class="tbl-wrap"><table><thead><tr>
