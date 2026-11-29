@@ -525,7 +525,10 @@ try{ csvFiles=JSON.parse(localStorage.getItem(CKEY)||"[]")||[]; }catch(_){ csvFi
 rebuild();
 render();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
-  navigator.serviceWorker.register('sw.js').catch(()=>{});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{});
+  // 新しい版に切り替わったら一度だけ自動で開き直す
+  let reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(reloaded) return; reloaded=true; location.reload(); });
 }
 </script>
 </body>
