@@ -77,6 +77,10 @@
   tr.nextm td{background:#f7f6f3}
   .net{font-size:11px;color:var(--sub);display:block}
   .bad{color:var(--ng);font-weight:700}
+  .btn.mini{padding:4px 9px;font-size:12px}
+  tr.editing td{background:#fff8e6}
+  tr.editing input,tr.editing select{padding:4px 5px;border:1px solid #cfc9bd;border-radius:6px;font-size:13px}
+  tr.editing input:disabled{opacity:.35}
   @media print{
     header,.drop,.settings,.files,.no-print{display:none!important}
     body{background:#fff} section.emp{break-inside:avoid-page;border:none;padding:0}
@@ -117,8 +121,8 @@
       <input type="text" id="newStaff" placeholder="スタッフ名を追加">
       <button class="btn" id="addStaff">追加</button>
       <span style="flex:1"></span>
-      <button class="btn" id="exportPlan">予定を保存（ファイル）</button>
-      <button class="btn" id="importPlanBtn">予定を読み込み</button>
+      <button class="btn" id="exportPlan">控えを保存（ファイル）</button>
+      <button class="btn" id="importPlanBtn">控えを読み込み</button>
       <input type="file" id="importPlan" accept=".json" hidden>
     </div>
     <div class="staff" id="staffList"></div>
@@ -133,13 +137,14 @@
     ・シフトを回収したら仮組みして、予定の欄に時間を入れます。「6」「5.5」のように実働時間で入れるか、「17-23」「17:00-23:30」のように時間帯で入れます（時間帯の場合、6時間を超えると45分、8時間45分を超えると60分の休憩を引いて計算します）。有給の予定は「有6」「有給5.5」のように頭に「有」を付けて入れると、有給として合計に入ります。<br>
     ・各日から始まる7日間（1日〜7日、2日〜8日…）の予定合計が出るので、上限を超える行がなくなるまで調整してください。月末の行は翌月の初めまで入れて確認できます。<br>
     ・勤怠CSVを読み込むと、同じ名前のスタッフの実績が並び、「見込み」には実績がある日は実績、まだの日は予定を足した合計が出ます。<br>
-    ・入力した予定はこのブラウザに自動で残ります。別の端末に移すときや念のための控えは「予定を保存（ファイル）」を使ってください。<br><br>
+    ・入力した予定はこのブラウザに自動で残ります。別の端末に移すときや念のための控えは「控えを保存（ファイル）」を使ってください。予定・有給時間・手修正をまとめて保存します。<br><br>
     判定のしかた<br>
     ・休憩：CSVの「労働時間」（休憩を除いた実働）が6時間を超える日は45分以上、8時間を超える日は60分以上の休憩が必要として判定します（労働基準法34条）。上の設定で変更できます。<br>
     ・週28時間：曜日の区切りに関係なく、連続する7日間すべて（1〜7日、2〜8日、3〜9日…）の労働時間合計を計算し、上限を超えていないか確認します。留学生の資格外活動は「どの7日間をとっても28時間以内」が原則のためです。長期休業期間中は別の上限になるので、設定の数値を変えて使ってください。<br>
     ・追加できる時間：その日にあと何時間入れても、その日を含むどの7日間も上限を超えないかの目安です。シフトを組むときに使えます。<br>
     ・有給の日も7日間の合計に含めます。CSVで勤務種別が「有休」の日は、表の「労働」欄に有給の時間（例：6、5.5、5:30）を入れてください。入れるまでは「未入力」と表示します。入れた時間はこのブラウザに残ります。<br>
-    ・退勤や休憩終了の打刻がない日は「打刻漏れ」として表示し、合計には入れていません。<br>
+    ・打刻漏れや打刻ミスは、各日の「修正」から出勤・退勤・休憩・労働時間、または有給・休みに直せます。直した日は「手修正」と表示され、CSVを読み込み直しても修正が優先されます。「CSVに戻す」で元に戻せます。<br>
+    ・退勤や休憩終了の打刻がない日は「打刻漏れ」として表示し、直すまで合計には入れていません。<br>
     ・読み込んだ月の初めの数日は、前月分がないと7日間の合計が少なく見えます（表に「前月データなし」と出ます）。<br>
     ・最終判断は勤怠システムの確定値と社内ルールでご確認ください。
   </div>
@@ -247,7 +252,7 @@ function analyze(recs, cfg){
     for(let d=new Date(first); d<=last; d=addDays(d,1)){
       const k=dkey(d);
       const r=e.days.get(k)||{date:new Date(d),key:k,work:null,brk:0,missing:[],worked:false,kind:""};
-      list.push(r);
+      list.push(applyManual(r,e.name));
     }
     list.forEach(r=>{ r.paidMin=null; r.paidMissing=false;
       if(r.paid){ const pm=paidMin(e.name,r.key); r.paidMin=pm; r.paidMissing=pm==null; } });
@@ -297,6 +302,25 @@ function hoursToMin(raw){
   return null;
 }
 function paidMin(name,dk){ return hoursToMin(yukyu[ykey(name,dk)]); }
+/* 手動修正（端末に保存） */
+const MKEY="kinmu-manual-v1";
+let manual={};
+try{ manual=JSON.parse(localStorage.getItem(MKEY)||"{}")||{}; }catch(_){ manual={}; }
+function saveManual(){ try{ localStorage.setItem(MKEY,JSON.stringify(manual)); }catch(_){} }
+function applyManual(r,name){
+  const ov=manual[ykey(name,r.key)]; if(!ov) return r;
+  const x={...r, manual:true, orig:r, missing:[]};
+  if(ov.kind==="休み"){ Object.assign(x,{kind:"休み",inT:"",outT:"",work:null,brk:0,worked:false,paid:false}); }
+  else if(ov.kind==="有給"){ Object.assign(x,{kind:"有休",inT:"",outT:"",work:null,brk:0,worked:false,paid:true}); }
+  else{
+    x.kind="勤務"; x.paid=false; x.inT=ov.inT||""; x.outT=ov.outT||""; x.brk=Number(ov.brk)||0;
+    const a=toMin(x.inT), b=toMin(x.outT); let w=hoursToMin(ov.work);
+    if(w==null&&a!=null&&b!=null) w=(b>=a?b-a:b+1440-a)-x.brk;
+    x.work=w; x.worked=w!=null&&w>0;
+    if(w==null) x.missing=[a==null?"出勤":"退勤"];
+  }
+  return x;
+}
 /* ===== /core ===== */
 
 /* ===== UI ===== */
@@ -337,6 +361,8 @@ function render(){
     else if(e.warnWins.length) chips.push(`<span class="chip c-warn">${c.limitH}h間近</span>`);
     else chips.push(`<span class="chip c-ok">${c.limitH}h以内</span>`);
     if(e.miss.length) chips.push(`<span class="chip c-miss">打刻漏れ ${e.miss.length}日</span>`);
+    const nMan=e.list.filter(r=>r.manual).length;
+    if(nMan) chips.push(`<span class="chip c-miss">手修正 ${nMan}日</span>`);
     if(e.paidMiss.length) chips.push(`<span class="chip c-warn">有給時間 未入力 ${e.paidMiss.length}日</span>`);
     h+=`<div class="ov ${e.lv}" onclick="document.getElementById('emp${i}').scrollIntoView({behavior:'smooth'})">
       <div class="nm">${esc(e.name)}</div>
@@ -365,14 +391,14 @@ function render(){
       const r=e.warnWins.reduce((a,b)=>b.win>a.win?b:a);
       al.push(`<li style="background:var(--warn-bg)">上限まで残りわずかの7日間があります。${md(r.winFrom)}〜${md(r.date)} で ${fmtHM(r.win)}（残り ${fmtHM(LIM-r.win)}）</li>`);
     }
-    e.miss.forEach(r=>al.push(`<li style="background:var(--miss-bg)">${md(r.date)}　${r.missing.join("・")}の打刻がありません。確定後にもう一度読み込んでください</li>`));
+    e.miss.forEach(r=>al.push(`<li style="background:var(--miss-bg)">${md(r.date)}　${r.missing.join("・")}の打刻がありません。表の「修正」から時間を入れるか、確定後にもう一度読み込んでください</li>`));
     e.paidMiss.forEach(r=>al.push(`<li style="background:var(--warn-bg)">${md(r.date)}　有給の時間が未入力です。表の「労働」欄に時間を入れると7日間の合計に入ります</li>`));
     if(!al.length) al.push(`<li style="background:var(--ok-bg)">問題は見つかりませんでした</li>`);
     h+=`<ul class="alerts">${al.join("")}</ul>`;
 
     h+=`<div class="tbl-wrap"><table><thead><tr>
       <th>日付</th><th>種別</th><th>出勤</th><th>退勤</th><th>労働</th><th>休憩</th><th>必要休憩</th><th>休憩判定</th>
-      <th>この日までの7日間合計</th><th>追加できる時間</th></tr></thead><tbody>`;
+      <th>この日までの7日間合計</th><th>追加できる時間</th><th class="no-print">修正</th></tr></thead><tbody>`;
     e.list.forEach(r=>{
       const wd=r.date.getDay();
       const off=!r.worked;
@@ -382,16 +408,23 @@ function render(){
       else if(r.brkNG) st=`<span class="st c-ng">${r.short}分不足</span>`;
       else st=`<span class="st c-ok">OK</span>`;
       const pct=Math.min(100,r.win/(LIM*1.15)*100), limPos=100/1.15;
+      const mk=ykey(e.name,r.key);
+      if(editKey===mk){ h+=editRowHTML(r,e.name,mk); return; }
+      const manBadge=r.manual?`<span class="st c-miss" title="元：${esc((r.orig.kind||"記録なし")+" "+(r.orig.inT||"")+"-"+(r.orig.outT||"")+" 休憩"+(r.orig.brk||0)+"分")}">手修正</span> `:"";
       h+=`<tr class="${off?"off":""} ${wd===0?"sun":wd===6?"sat":""}">
-        <td>${md(r.date)}</td><td>${r.paid?'<span class="st c-warn">'+esc(r.kind)+'</span>':esc(r.kind||"")}</td><td>${esc(r.inT||"")}</td><td>${esc(r.outT||"")}</td>
+        <td>${md(r.date)}</td><td>${manBadge}${r.paid?'<span class="st c-warn">'+esc(r.kind)+'</span>':esc(r.kind||"")}</td><td>${esc(r.inT||"")}</td><td>${esc(r.outT||"")}</td>
         <td>${r.paid?`<input class="pin yk" data-name="${esc(e.name)}" data-key="${r.key}" value="${esc(yukyu[ykey(e.name,r.key)]||"")}" placeholder="有給 時間" inputmode="decimal" style="width:80px">`:(r.work?fmtHM(r.work):"")}</td><td>${r.worked&&r.brk!=null?r.brk+"分":""}</td>
         <td>${r.req?r.req+"分":""}</td><td>${st}</td>
         <td><div class="bar"><i class="${r.winLv}" style="width:${pct}%"></i><b class="lim" style="left:${limPos}%"></b><span>${fmtHM(r.win)}${r.partial?" ※前月データなし":""}</span></div></td>
-        <td>${fmtHM(r.room)}</td></tr>`;
+        <td>${fmtHM(r.room)}</td>
+        <td class="no-print"><button class="btn mini" data-act="edit" data-k="${esc(mk)}">修正</button></td></tr>`;
     });
     h+=`</tbody></table></div></section>`;
   });
   $("out").innerHTML=h;
+  const ed=$("out").querySelector("tr.editing");
+  if(ed){ const kind=ed.querySelector(".m-kind"), sync=()=>ed.querySelectorAll(".m-time").forEach(i=>i.disabled=kind.value!=="勤務");
+    kind.onchange=sync; sync(); }
   $("out").querySelectorAll("input.yk").forEach(inp=>{
     inp.addEventListener("change",()=>{
       const k=ykey(inp.dataset.name,inp.dataset.key), v=inp.value.trim();
@@ -402,6 +435,46 @@ function render(){
     inp.addEventListener("keydown",e=>{ if(e.key==="Enter") inp.blur(); });
   });
 }
+
+/* ===== 手動修正の入力行 ===== */
+let editKey=null;
+function pad5(t){ const m=String(t||"").match(/^(\d{1,2}):(\d{2})$/); if(!m) return ""; const h=+m[1]%24; return String(h).padStart(2,"0")+":"+m[2]; }
+function editRowHTML(r,name,mk){
+  const ov=manual[mk]||{};
+  const kind=ov.kind||(r.paid?"有給":(r.worked||r.inT?"勤務":"勤務"));
+  const opt=["勤務","有給","休み"].map(k=>`<option ${k===kind?"selected":""}>${k}</option>`).join("");
+  return `<tr class="editing" data-k="${esc(mk)}">
+    <td>${md(r.date)}</td>
+    <td><select class="m-kind">${opt}</select></td>
+    <td><input type="time" class="m-in m-time" value="${pad5(r.inT)}"></td>
+    <td><input type="time" class="m-out m-time" value="${pad5(r.outT)}"></td>
+    <td><input type="text" class="m-work m-time" value="${esc(ov.work||"")}" placeholder="自動" inputmode="decimal" style="width:70px"></td>
+    <td><input type="number" class="m-brk m-time" value="${r.brk||0}" min="0" step="5" style="width:64px">分</td>
+    <td colspan="4" class="l" style="font-size:12px;color:var(--sub);white-space:normal">労働が空欄なら退勤−出勤−休憩で自動計算</td>
+    <td class="no-print"><div style="display:flex;flex-direction:column;gap:4px">
+      <button class="btn mini" data-act="save" style="background:#22201c;color:#fff">保存</button>
+      <button class="btn mini" data-act="cancel">やめる</button>
+      ${manual[mk]?'<button class="btn mini" data-act="reset">CSVに戻す</button>':""}
+    </div></td></tr>`;
+}
+document.addEventListener("click",ev=>{
+  const b=ev.target.closest("button[data-act]"); if(!b||!$("out").contains(b)) return;
+  const act=b.dataset.act, y=window.scrollY;
+  if(act==="edit"){ editKey=b.dataset.k; }
+  else if(act==="cancel"){ editKey=null; }
+  else if(act==="reset"){ delete manual[editKey]; saveManual(); editKey=null; }
+  else if(act==="save"){
+    const tr=b.closest("tr.editing"), q=c=>tr.querySelector(c).value.trim();
+    const kind=q(".m-kind"), o={kind};
+    if(kind==="勤務"){
+      o.inT=q(".m-in"); o.outT=q(".m-out"); o.brk=q(".m-brk")||"0"; o.work=q(".m-work");
+      if(o.work&&hoursToMin(o.work)==null){ alert("労働時間は 6 や 5.5、5:30 の形で入れてください"); return; }
+      if(!o.work&&(!o.inT||!o.outT)){ alert("出勤と退勤を入れるか、労働時間を入れてください"); return; }
+    }
+    manual[editKey]=o; saveManual(); editKey=null;
+  }
+  render(); renderPlan(); window.scrollTo(0,y);
+});
 
 /* ===== シフト予定 ===== */
 const PKEY="kinmu-plan-v1";
@@ -439,6 +512,7 @@ function actualMap(){
     const e=map.get(k), prev=e.d.get(r.key);
     if(!prev||(r.worked&&!prev.worked)) e.d.set(r.key,r);
   }
+  for(const e of map.values()) for(const [dk,r] of e.d) e.d.set(dk,applyManual(r,e.name));
   return map;
 }
 function staffKeys(){
@@ -590,7 +664,7 @@ function renderPlanOverview(ym,act){
     if(!plan.staff[k]) plan.staff[k]={name:n,d:{}}; curStaff=k; $("newStaff").value=""; savePlan(); renderPlan(); };
   $("addStaff").onclick=add; $("newStaff").addEventListener("keydown",e=>{if(e.key==="Enter")add();});
   $("exportPlan").onclick=()=>{
-    const blob=new Blob([JSON.stringify(plan,null,1)],{type:"application/json"});
+    const blob=new Blob([JSON.stringify({...plan,yukyu,manual},null,1)],{type:"application/json"});
     const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="shift-yotei-"+dkey(new Date())+".json"; a.click();
   };
   $("importPlanBtn").onclick=()=>$("importPlan").click();
@@ -598,7 +672,9 @@ function renderPlanOverview(ym,act){
     const f=e.target.files[0]; if(!f) return;
     try{ const d=JSON.parse(await f.text()); if(!d.staff) throw 0;
       for(const k in d.staff){ if(!plan.staff[k]) plan.staff[k]={name:d.staff[k].name,d:{}}; Object.assign(plan.staff[k].d,d.staff[k].d||{}); }
-      savePlan(); renderPlan(); }catch(_){ alert("予定ファイルを読み込めませんでした"); }
+      if(d.yukyu){ Object.assign(yukyu,d.yukyu); try{ localStorage.setItem(YKEY,JSON.stringify(yukyu)); }catch(_){} }
+      if(d.manual){ Object.assign(manual,d.manual); saveManual(); }
+      savePlan(); render(); renderPlan(); }catch(_){ alert("予定ファイルを読み込めませんでした"); }
     e.target.value="";
   };
   document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{

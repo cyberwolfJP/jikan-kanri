@@ -1,5 +1,5 @@
 // オフライン用キャッシュ。index.html を更新したら VERSION を上げる
-const VERSION = 'kinmu-check-v1';
+const VERSION = 'kinmu-check-v2';
 const FILES = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', e => {
