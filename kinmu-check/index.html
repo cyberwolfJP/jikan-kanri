@@ -67,8 +67,9 @@
   .bad{color:var(--ng);font-weight:700}
   .btn.mini{padding:4px 9px;font-size:12px}
   .months{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 6px;font-size:13px;color:var(--sub)}
-  .mbtn{padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:14px;cursor:pointer}
-  .mbtn.on{background:#22201c;color:#fff;border-color:#22201c;font-weight:700}
+  #monthSel{padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:15px;font-weight:700;background:#fff}
+  .print-only{display:none}
+  @media print{.print-only{display:inline}}
   .fchip{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px;margin:2px 4px 2px 0}
   .fx{border:none;background:#eee;border-radius:50%;width:18px;height:18px;line-height:18px;padding:0;cursor:pointer;font-size:12px;color:#666}
   .sugbox{border:2px solid var(--ng);border-radius:12px;padding:12px 14px;margin:0 0 14px;background:#fffafa}
@@ -132,7 +133,7 @@
     ・有給の日も7日間の合計に含めます。CSVで勤務種別が「有休」の日は、表の「労働」欄に有給の時間（例：6、5.5、5:30）を入れてください。入れるまでは「未入力」と表示します。入れた時間はこのブラウザに残ります。<br>
     ・28時間ルールの対象者は「スタッフチェック」で選べます。対象外のスタッフは休憩だけを確認し、7日間の合計は灰色で参考表示します。<br>
     ・読み込んだCSV、入力した有給時間・手修正・対象者はこのブラウザに自動で残り、画面を更新しても消えません。同じ名前のCSVを読み込むと新しい方に置き換わります。読み込んだCSVを消すときは「クリア」を押してください。別の端末に移すときや念のための控えは「控えを保存」を使ってください。<br>
-    ・前月などのCSVも一緒に入れたときは「表示する月」で月を切り替えます。7日間はその最終日の月で数えるので、月初の行には前月末の日数も含めた合計が出ます。<br>
+    ・前月などのCSVも一緒に入れたときは「確認月」で確認する月を選びます。前月のデータは月初の7日間（前月末をまたぐ分）の合計にだけ使い、警告・振り替え・減らす提案は確認月の中の日だけで出します。<br>
     ・28時間を超えた月には「こう振り替えていれば問題ありませんでした（目安）」として、はみ出た時間をどの日からどの日へ何時間移せば上限以内に収まったかを表示します。減らす日も移す先も表示している月の中だけで選び、前月の日は動かしません。移す先は近い日から、1日8時間まで・どの7日間も上限を超えない範囲で選びます。振り替えずに減らす場合の目安も開いて見られます。次のシフトづくりの参考にしてください。実際の勤怠記録は変わりません。<br>
     ・打刻漏れや打刻ミスは、各日の「修正」から出勤・退勤・休憩・労働時間、または有給・休みに直せます。直した日は「手修正」と表示され、CSVを読み込み直しても修正が優先されます。「CSVに戻す」で元に戻せます。<br>
     ・退勤や休憩終了の打刻がない日は「打刻漏れ」として表示し、直すまで合計には入れていません。<br>
@@ -435,8 +436,11 @@ function render(){
   const months=[...new Set(allRecs.map(r=>r.key.slice(0,7)))].sort();
   if(!months.includes(selMonth)) selMonth=months[months.length-1];
   const res=analyze(allRecs,c,selMonth);
-  let h='<div class="months no-print"><span>表示する月</span>'+months.map(m=>`<button class="mbtn ${m===selMonth?"on":""}" data-m="${m}">${m.replace("-","年")}月</button>`).join("")+'</div>';
-  if(months.length>1) h+=`<div class="files">前の月のデータは、月をまたぐ7日間の計算にだけ使います（表には選んだ月だけを表示）</div>`;
+  const ym2=m=>m.replace("-","年").replace(/年0?/,"年")+"月";
+  let h=`<div class="months"><span style="font-weight:700;color:var(--ink)">確認月</span>
+    <select id="monthSel" class="no-print">${months.map(m=>`<option value="${m}" ${m===selMonth?"selected":""}>${ym2(m)}</option>`).join("")}</select>
+    <span class="print-only" style="font-weight:700;color:var(--ink)">${ym2(selMonth)}</span>
+    ${months.some(m=>m<selMonth)?`<span>前月のデータは、月をまたぐ7日間の合計にだけ使います。確認・提案は${ym2(selMonth)}の中だけです</span>`:""}</div>`;
   h+='<div class="overview">';
   res.forEach((e,i)=>{
     const chips=[];
@@ -482,7 +486,7 @@ function render(){
     h+=`<ul class="alerts">${al.join("")}</ul>`;
     if(e.sug.length){
       const tot=e.sug.reduce((a,r)=>a+r.sugCut,0), moved=e.moves.reduce((a,m)=>a+m.amt,0), left=tot-moved;
-      const dd=r=>md(r.date)+(r.key.startsWith(selMonth)?"":"（前月）");
+      const dd=r=>md(r.date);
       h+=`<div class="sugbox"><div class="sugt">こう振り替えていれば問題ありませんでした（目安）</div>`;
       if(e.moves.length){
         h+=`<table class="sugtbl"><thead><tr><th>はみ出た日</th><th>実際 → 目安</th><th>移す時間</th><th></th><th>移す先</th><th>実際 → 目安</th></tr></thead><tbody>
@@ -527,7 +531,7 @@ function render(){
     h+=`</tbody></table></div></section>`;
   });
   $("out").innerHTML=h;
-  $("out").querySelectorAll(".mbtn").forEach(b=>b.onclick=()=>{ selMonth=b.dataset.m; try{localStorage.setItem("kinmu-month",selMonth);}catch(_){} render(); });
+  $("monthSel").onchange=e=>{ selMonth=e.target.value; try{localStorage.setItem("kinmu-month",selMonth);}catch(_){} editKey=null; render(); };
   const ed=$("out").querySelector("tr.editing");
   if(ed){ const kind=ed.querySelector(".m-kind"), sync=()=>ed.querySelectorAll(".m-time").forEach(i=>i.disabled=kind.value!=="勤務");
     kind.onchange=sync; sync(); }
