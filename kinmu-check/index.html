@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>勤怠チェッカー 休憩・週28時間</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#22201c">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<style>
+  :root{
+    --bg:#f6f4ef; --card:#fff; --ink:#22201c; --sub:#6b665d; --line:#e3dfd6;
+    --ok:#1f8a4c; --ok-bg:#e6f4ec; --warn:#b26a00; --warn-bg:#fff3dc;
+    --ng:#c62828; --ng-bg:#fde8e8; --accent:#b3261e; --miss:#5b4bb7; --miss-bg:#eeeafd;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+  header{background:#22201c;color:#fff;padding:16px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  header h1{font-size:19px;margin:0;letter-spacing:.04em}
+  header .tag{font-size:12px;opacity:.7}
+  main{max-width:1100px;margin:0 auto;padding:18px}
+  .drop{border:2px dashed #b9b2a4;border-radius:14px;background:#fff;padding:28px 16px;text-align:center;cursor:pointer;transition:.15s}
+  .drop.over{border-color:var(--accent);background:#fff6f5}
+  .drop b{display:block;font-size:17px;margin-bottom:6px}
+  .drop small{color:var(--sub)}
+  .settings{display:flex;flex-wrap:wrap;gap:10px 18px;margin:14px 0;padding:12px 14px;background:#fff;border-radius:12px;border:1px solid var(--line);font-size:13px;align-items:center}
+  .settings label{display:flex;align-items:center;gap:6px}
+  .settings input{width:64px;padding:5px 6px;border:1px solid var(--line);border-radius:6px;font-size:14px;text-align:right}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer}
+  .btn:hover{background:#f1eee8}
+  .files{font-size:12px;color:var(--sub);margin:4px 0 10px}
+  .overview{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-bottom:18px}
+  .ov{background:#fff;border-radius:12px;padding:12px 14px;border-left:6px solid var(--ok);cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+  .ov.warn{border-left-color:var(--warn)} .ov.ng{border-left-color:var(--ng)}
+  .ov .nm{font-weight:700;font-size:15px}
+  .ov .meta{font-size:12px;color:var(--sub);margin:2px 0 8px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{font-size:12px;padding:3px 8px;border-radius:999px;font-weight:600}
+  .c-ok{background:var(--ok-bg);color:var(--ok)} .c-warn{background:var(--warn-bg);color:var(--warn)}
+  .c-ng{background:var(--ng-bg);color:var(--ng)} .c-miss{background:var(--miss-bg);color:var(--miss)}
+  section.emp{background:#fff;border-radius:14px;padding:16px;margin-bottom:22px;border:1px solid var(--line)}
+  section.emp h2{margin:0 0 4px;font-size:18px}
+  .sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin:12px 0}
+  .kpi{background:#faf8f4;border-radius:10px;padding:10px 12px}
+  .kpi .l{font-size:12px;color:var(--sub)} .kpi .v{font-size:20px;font-weight:700;margin-top:2px}
+  .kpi.ng .v{color:var(--ng)} .kpi.warn .v{color:var(--warn)} .kpi.ok .v{color:var(--ok)}
+  .alerts{margin:6px 0 12px;padding:0;list-style:none}
+  .alerts li{padding:8px 10px;border-radius:8px;margin-bottom:6px;font-size:13px}
+  .tbl-wrap{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;font-size:13px;min-width:820px}
+  th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+  th{background:#f3f0ea;font-weight:600;font-size:12px;color:#4a463f;position:sticky;top:0}
+  td.l{text-align:left}
+  tr.off td{color:#b0aaa0}
+  tr.sun td:first-child{color:#c62828} tr.sat td:first-child{color:#1e5bb8}
+  .st{display:inline-block;padding:2px 8px;border-radius:6px;font-weight:700;font-size:12px}
+  .bar{position:relative;height:16px;background:#efece6;border-radius:4px;min-width:120px;overflow:hidden}
+  .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--ok)}
+  .bar i.warn{background:var(--warn)} .bar i.ng{background:var(--ng)}
+  .bar span{position:absolute;inset:0;font-size:11px;line-height:16px;font-weight:700;color:#222}
+  .bar .lim{position:absolute;top:0;bottom:0;width:2px;background:#222;opacity:.5}
+  .note{font-size:12px;color:var(--sub);line-height:1.7;margin-top:18px;background:#fff;border-radius:12px;padding:12px 14px;border:1px solid var(--line)}
+  .empty{text-align:center;color:var(--sub);padding:30px 0}
+  .tabs{display:flex;gap:6px;margin-bottom:14px}
+  .tab{flex:1;padding:12px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:15px;font-weight:700;cursor:pointer;color:var(--sub)}
+  .tab.on{background:#22201c;color:#fff;border-color:#22201c}
+  .tab small{display:block;font-weight:400;font-size:11px;opacity:.8;margin-top:2px}
+  .planbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+  .planbar input[type=month],.planbar input[type=text]{padding:7px 8px;border:1px solid var(--line);border-radius:8px;font-size:14px}
+  .staff{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+  .sbtn{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:13px;display:flex;gap:6px;align-items:center}
+  .sbtn.on{border-color:#22201c;box-shadow:0 0 0 2px #22201c inset;font-weight:700}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--ok)}
+  .dot.warn{background:var(--warn)} .dot.ng{background:var(--ng)} .dot.none{background:#ccc}
+  td input.pin{width:92px;padding:5px 6px;border:1px solid #cfc9bd;border-radius:6px;font-size:14px;text-align:center;background:#fffdf5}
+  td input.pin:focus{outline:2px solid var(--accent);background:#fff}
+  tr.nextm td{background:#f7f6f3}
+  .net{font-size:11px;color:var(--sub);display:block}
+  .bad{color:var(--ng);font-weight:700}
+  @media print{
+    header,.drop,.settings,.files,.no-print{display:none!important}
+    body{background:#fff} section.emp{break-inside:avoid-page;border:none;padding:0}
+    th{position:static}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>勤怠チェッカー</h1>
+  <span class="tag">休憩の取り忘れ ／ どの7日間でも28時間以内か　すべて端末内で処理（オフライン）</span>
+</header>
+<main>
+  <div class="tabs no-print">
+    <button class="tab on" data-tab="plan">シフト予定チェック<small>組む前に予定時間で7日間計を確認</small></button>
+    <button class="tab" data-tab="actual">実績チェック<small>勤怠CSVで休憩と28時間を確認</small></button>
+  </div>
+  <div class="drop" id="drop">
+    <b>勤怠CSVをここにドロップ（またはタップして選択）</b>
+    <small>複数ファイル・複数人OK。前月分も一緒に入れると月またぎの7日間もチェックできます</small>
+    <input type="file" id="file" accept=".csv,text/csv" multiple hidden>
+  </div>
+
+  <div class="settings">
+    <label>週の上限 <input type="number" id="limitH" value="28" step="0.5" min="1"> 時間</label>
+    <label>注意ライン <input type="number" id="warnH" value="26" step="0.5" min="0"> 時間</label>
+    <label>労働 <input type="number" id="t1" value="6" step="0.5"> 時間超 → 休憩 <input type="number" id="b1" value="45"> 分</label>
+    <label>労働 <input type="number" id="t2" value="8" step="0.5"> 時間超 → 休憩 <input type="number" id="b2" value="60"> 分</label>
+    <span style="flex:1"></span>
+    <button class="btn" id="printBtn">印刷・PDF</button>
+    <button class="btn" id="clearBtn">クリア</button>
+  </div>
+  <div class="files" id="files"></div>
+
+  <div id="tabPlan">
+    <div class="planbar no-print">
+      <label>対象月 <input type="month" id="planMonth"></label>
+      <input type="text" id="newStaff" placeholder="スタッフ名を追加">
+      <button class="btn" id="addStaff">追加</button>
+      <span style="flex:1"></span>
+      <button class="btn" id="exportPlan">予定を保存（ファイル）</button>
+      <button class="btn" id="importPlanBtn">予定を読み込み</button>
+      <input type="file" id="importPlan" accept=".json" hidden>
+    </div>
+    <div class="staff" id="staffList"></div>
+    <div id="planOut"></div>
+  </div>
+  <div id="tabActual" hidden>
+    <div id="out"><div class="empty">CSVを読み込むと、ここに結果が表示されます</div></div>
+  </div>
+
+  <div class="note">
+    シフト予定チェックの使い方<br>
+    ・シフトを回収したら仮組みして、予定の欄に時間を入れます。「6」「5.5」のように実働時間で入れるか、「17-23」「17:00-23:30」のように時間帯で入れます（時間帯の場合、6時間を超えると45分、8時間45分を超えると60分の休憩を引いて計算します）。有給の予定は「有6」「有給5.5」のように頭に「有」を付けて入れると、有給として合計に入ります。<br>
+    ・各日から始まる7日間（1日〜7日、2日〜8日…）の予定合計が出るので、上限を超える行がなくなるまで調整してください。月末の行は翌月の初めまで入れて確認できます。<br>
+    ・勤怠CSVを読み込むと、同じ名前のスタッフの実績が並び、「見込み」には実績がある日は実績、まだの日は予定を足した合計が出ます。<br>
+    ・入力した予定はこのブラウザに自動で残ります。別の端末に移すときや念のための控えは「予定を保存（ファイル）」を使ってください。<br><br>
+    判定のしかた<br>
+    ・休憩：CSVの「労働時間」（休憩を除いた実働）が6時間を超える日は45分以上、8時間を超える日は60分以上の休憩が必要として判定します（労働基準法34条）。上の設定で変更できます。<br>
+    ・週28時間：曜日の区切りに関係なく、連続する7日間すべて（1〜7日、2〜8日、3〜9日…）の労働時間合計を計算し、上限を超えていないか確認します。留学生の資格外活動は「どの7日間をとっても28時間以内」が原則のためです。長期休業期間中は別の上限になるので、設定の数値を変えて使ってください。<br>
+    ・追加できる時間：その日にあと何時間入れても、その日を含むどの7日間も上限を超えないかの目安です。シフトを組むときに使えます。<br>
+    ・有給の日も7日間の合計に含めます。CSVで勤務種別が「有休」の日は、表の「労働」欄に有給の時間（例：6、5.5、5:30）を入れてください。入れるまでは「未入力」と表示します。入れた時間はこのブラウザに残ります。<br>
+    ・退勤や休憩終了の打刻がない日は「打刻漏れ」として表示し、合計には入れていません。<br>
+    ・読み込んだ月の初めの数日は、前月分がないと7日間の合計が少なく見えます（表に「前月データなし」と出ます）。<br>
+    ・最終判断は勤怠システムの確定値と社内ルールでご確認ください。
+  </div>
+</main>
+
+<script>
+/* ===== core ===== */
+const WD = ["日","月","火","水","木","金","土"];
+
+function parseCSV(text){
+  const rows=[]; let row=[], f="", q=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){
+      if(c==='"'){ if(text[i+1]==='"'){f+='"';i++;} else q=false; }
+      else f+=c;
+    }else{
+      if(c==='"') q=true;
+      else if(c===','){row.push(f);f="";}
+      else if(c==='\n'){row.push(f);rows.push(row);row=[];f="";}
+      else if(c==='\r'){}
+      else f+=c;
+    }
+  }
+  if(f!==""||row.length){row.push(f);rows.push(row);}
+  return rows;
+}
+
+function toMin(t){
+  if(!t) return null;
+  const m=String(t).trim().match(/^(\d{1,2}):(\d{2})$/);
+  return m ? (+m[1])*60+(+m[2]) : null;
+}
+function num(v){ v=(v==null?"":String(v)).trim(); if(v==="") return null; const n=Number(v); return isNaN(n)?null:n; }
+function fmtHM(min){
+  if(min==null) return "-";
+  const s=min<0?"-":""; min=Math.abs(Math.round(min));
+  return s+Math.floor(min/60)+":"+String(min%60).padStart(2,"0");
+}
+function fmtH(min){ return (Math.round(min/6)/10).toFixed(1)+"h"; }
+function dkey(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function addDays(d,n){ const x=new Date(d); x.setDate(x.getDate()+n); return x; }
+
+/* CSVの行 → 日次レコード */
+function extractRecords(rows){
+  const h=rows[0].map(s=>s.trim());
+  const idx=(name,nth=0)=>{ let c=-1; for(let i=0;i<h.length;i++){ if(h[i]===name){ if(c+1===nth) return i; c++; } } return -1; };
+  const I={
+    month:idx("月度"), code:idx("従業員コード"), name:idx("従業員名"), type:idx("雇用形態名称"),
+    store:idx("店舗名"), date:idx("日付"), kind:idx("勤務種別"),
+    inT:idx("確定出勤")>=0?idx("確定出勤"):idx("出勤時刻"), outT:idx("確定退勤")>=0?idx("確定退勤"):idx("退勤時刻"),
+    b1s:idx("休入時刻",0), b1e:idx("休終時刻",0), b2s:idx("休入時刻",1), b2e:idx("休終時刻",1),
+    work:idx("労働時間"), brk:idx("休憩時間")
+  };
+  if(I.date<0||I.name<0) throw new Error("「日付」「従業員名」の列が見つかりません");
+  const recs=[];
+  for(let r=1;r<rows.length;r++){
+    const row=rows[r]; if(!row||row.length<5) continue;
+    const g=i=>i>=0&&row[i]!=null?String(row[i]).trim():"";
+    const m=g(I.month).match(/(\d{4})\D+(\d{1,2})/);
+    const dm=g(I.date).match(/^(\d{1,2})/);
+    if(!m||!dm) continue;
+    const date=new Date(+m[1],+m[2]-1,+dm[1]);
+    const inM=toMin(g(I.inT)), outM=toMin(g(I.outT));
+    const breaks=[[g(I.b1s),g(I.b1e)],[g(I.b2s),g(I.b2e)]];
+    let missing=[];
+    let brkCalc=0;
+    breaks.forEach(([s,e],k)=>{
+      const a=toMin(s), b=toMin(e);
+      if(a!=null&&b!=null){ brkCalc+=(b>=a?b-a:b+1440-a); }
+      else if(a!=null||b!=null){ missing.push(a!=null?"休憩終了":"休憩開始"); }
+    });
+    if(inM!=null&&outM==null) missing.unshift("退勤");
+    if(inM==null&&outM!=null) missing.unshift("出勤");
+    let work=num(g(I.work)), brk=num(g(I.brk));
+    if(brk==null&&(brkCalc>0)) brk=brkCalc;
+    if(work==null&&inM!=null&&outM!=null){
+      work=(outM>=inM?outM-inM:outM+1440-inM)-(brk||0);
+    }
+    const worked = inM!=null || (work!=null&&work>0);
+    recs.push({
+      code:g(I.code)||g(I.name), name:g(I.name).replace(/　/g," "), type:g(I.type), store:g(I.store),
+      date, key:dkey(date), kind:g(I.kind), inT:g(I.inT), outT:g(I.outT),
+      work: missing.includes("退勤")||missing.includes("出勤") ? null : work,
+      brk: brk==null?0:brk, missing, worked, paid:/有/.test(g(I.kind))
+    });
+  }
+  return recs;
+}
+
+function analyze(recs, cfg){
+  const byEmp=new Map();
+  for(const r of recs){
+    if(!byEmp.has(r.code)) byEmp.set(r.code,{code:r.code,name:r.name,type:r.type,store:r.store,days:new Map()});
+    const e=byEmp.get(r.code);
+    const prev=e.days.get(r.key);
+    if(!prev || (r.worked && !prev.worked)) e.days.set(r.key,r); // 重複は打刻ありを優先
+  }
+  const LIM=cfg.limitH*60, WARN=cfg.warnH*60;
+  const out=[];
+  for(const e of byEmp.values()){
+    const keys=[...e.days.keys()].sort();
+    const first=e.days.get(keys[0]).date, last=e.days.get(keys[keys.length-1]).date;
+    const list=[];
+    for(let d=new Date(first); d<=last; d=addDays(d,1)){
+      const k=dkey(d);
+      const r=e.days.get(k)||{date:new Date(d),key:k,work:null,brk:0,missing:[],worked:false,kind:""};
+      list.push(r);
+    }
+    list.forEach(r=>{ r.paidMin=null; r.paidMissing=false;
+      if(r.paid){ const pm=paidMin(e.name,r.key); r.paidMin=pm; r.paidMissing=pm==null; } });
+    const W=list.map(r=>(r.work||0)+(r.paidMin||0));
+    // 休憩判定
+    for(const r of list){
+      r.req=0;
+      if(r.work!=null){
+        if(r.work>cfg.t2*60) r.req=cfg.b2;
+        else if(r.work>cfg.t1*60) r.req=cfg.b1;
+      }
+      r.brkNG = r.work!=null && r.brk < r.req;
+      r.short = r.brkNG ? r.req-r.brk : 0;
+    }
+    // 7日ローリング（その日で終わる7日間）
+    let maxWin={sum:-1};
+    list.forEach((r,i)=>{
+      let s=0; for(let j=Math.max(0,i-6);j<=i;j++) s+=W[j];
+      r.win=s; r.winFrom=list[Math.max(0,i-6)].date; r.partial=i<6;
+      r.winLv = s>LIM?"ng":(s>=WARN?"warn":"ok");
+      if(s>maxWin.sum) maxWin={sum:s,from:r.winFrom,to:r.date,partial:r.partial};
+    });
+    // その日に追加できる時間：その日を含む全ての7日間の最大合計
+    list.forEach((r,i)=>{
+      let mx=0;
+      for(let end=i; end<=Math.min(list.length-1,i+6); end++) mx=Math.max(mx,list[end].win);
+      r.room=Math.max(0,LIM-mx);
+    });
+    const brkNG=list.filter(r=>r.brkNG), miss=list.filter(r=>r.missing&&r.missing.length), paidMiss=list.filter(r=>r.paidMissing);
+    const overWins=list.filter(r=>r.win>LIM), warnWins=list.filter(r=>r.win>=WARN&&r.win<=LIM);
+    const total=W.reduce((a,b)=>a+b,0), workDays=list.filter(r=>r.work>0).length;
+    const lv = (brkNG.length||overWins.length)?"ng":((warnWins.length||miss.length||paidMiss.length)?"warn":"ok");
+    out.push({...e,list,brkNG,miss,paidMiss,overWins,warnWins,maxWin,total,workDays,lv});
+  }
+  return out.sort((a,b)=>({ng:0,warn:1,ok:2}[a.lv]-{ng:0,warn:1,ok:2}[b.lv])||a.name.localeCompare(b.name,"ja"));
+}
+/* 有給時間（端末に保存） */
+const YKEY="kinmu-yukyu-v1";
+let yukyu={};
+try{ yukyu=JSON.parse(localStorage.getItem(YKEY)||"{}")||{}; }catch(_){ yukyu={}; }
+function ykey(name,dk){ return String(name||"").replace(/[\s\u3000]/g,"")+"|"+dk; }
+function hoursToMin(raw){
+  const s=String(raw==null?"":raw).replace(/[０-９：．]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).trim();
+  if(s==="") return null;
+  let m=s.match(/^(\d{1,2}):(\d{2})$/); if(m) return (+m[1])*60+(+m[2]);
+  if(/^\d+(\.\d+)?$/.test(s)) return Math.round(parseFloat(s)*60);
+  return null;
+}
+function paidMin(name,dk){ return hoursToMin(yukyu[ykey(name,dk)]); }
+/* ===== /core ===== */
+
+/* ===== UI ===== */
+let allRecs=[], fileNames=[];
+const $=id=>document.getElementById(id);
+function cfg(){ return {limitH:+$("limitH").value||28,warnH:+$("warnH").value||0,t1:+$("t1").value,b1:+$("b1").value,t2:+$("t2").value,b2:+$("b2").value}; }
+function md(d){ return (d.getMonth()+1)+"/"+d.getDate()+"("+WD[d.getDay()]+")"; }
+function esc(s){ return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+async function readFile(file){
+  const buf=await file.arrayBuffer();
+  let text;
+  try{ text=new TextDecoder("utf-8",{fatal:true}).decode(buf); }
+  catch(_){ text=new TextDecoder("shift_jis").decode(buf); }
+  if(text.charCodeAt(0)===0xFEFF) text=text.slice(1);
+  return text;
+}
+async function handleFiles(files){
+  for(const f of files){
+    try{
+      const recs=extractRecords(parseCSV(await readFile(f)));
+      allRecs=allRecs.concat(recs); fileNames.push(f.name+"（"+recs.length+"行）");
+    }catch(err){ alert(f.name+" を読み込めませんでした："+err.message); }
+  }
+  render(); renderPlan();
+}
+
+function render(){
+  $("files").textContent = fileNames.length ? "読み込み済み："+fileNames.join("、") : "";
+  if(!allRecs.length){ $("out").innerHTML='<div class="empty">CSVを読み込むと、ここに結果が表示されます</div>'; return; }
+  const c=cfg(), LIM=c.limitH*60;
+  const res=analyze(allRecs,c);
+  let h='<div class="overview">';
+  res.forEach((e,i)=>{
+    const chips=[];
+    chips.push(e.brkNG.length?`<span class="chip c-ng">休憩不足 ${e.brkNG.length}日</span>`:`<span class="chip c-ok">休憩OK</span>`);
+    if(e.overWins.length) chips.push(`<span class="chip c-ng">${c.limitH}h超え</span>`);
+    else if(e.warnWins.length) chips.push(`<span class="chip c-warn">${c.limitH}h間近</span>`);
+    else chips.push(`<span class="chip c-ok">${c.limitH}h以内</span>`);
+    if(e.miss.length) chips.push(`<span class="chip c-miss">打刻漏れ ${e.miss.length}日</span>`);
+    if(e.paidMiss.length) chips.push(`<span class="chip c-warn">有給時間 未入力 ${e.paidMiss.length}日</span>`);
+    h+=`<div class="ov ${e.lv}" onclick="document.getElementById('emp${i}').scrollIntoView({behavior:'smooth'})">
+      <div class="nm">${esc(e.name)}</div>
+      <div class="meta">${esc(e.type)}　最大7日合計 ${fmtHM(e.maxWin.sum)}</div>
+      <div class="chips">${chips.join("")}</div></div>`;
+  });
+  h+='</div>';
+
+  res.forEach((e,i)=>{
+    const mw=e.maxWin, mwLv=mw.sum>LIM?"ng":(mw.sum>=c.warnH*60?"warn":"ok");
+    h+=`<section class="emp" id="emp${i}">
+      <h2>${esc(e.name)}</h2>
+      <div class="files">${esc(e.store)}　${esc(e.type)}　従業員コード ${esc(e.code)}</div>
+      <div class="sum">
+        <div class="kpi ${mwLv}"><div class="l">いちばん多い7日間</div><div class="v">${fmtHM(mw.sum)}</div><div class="l">${md(mw.from)}〜${md(mw.to)}${mw.partial?"（前月データなし）":""}</div></div>
+        <div class="kpi ${e.brkNG.length?"ng":"ok"}"><div class="l">休憩不足の日</div><div class="v">${e.brkNG.length}日</div></div>
+        <div class="kpi ${e.miss.length?"warn":"ok"}"><div class="l">打刻漏れ</div><div class="v">${e.miss.length}日</div></div>
+        <div class="kpi"><div class="l">期間の労働時間 / 出勤日数</div><div class="v">${fmtHM(e.total)}</div><div class="l">${e.workDays}日</div></div>
+      </div>`;
+    const al=[];
+    e.brkNG.forEach(r=>al.push(`<li style="background:var(--ng-bg)">${md(r.date)}　労働 ${fmtHM(r.work)} に対して休憩 ${r.brk}分（必要 ${r.req}分、${r.short}分不足）</li>`));
+    if(e.overWins.length){
+      const r=e.overWins.reduce((a,b)=>b.win>a.win?b:a);
+      al.push(`<li style="background:var(--ng-bg)">${c.limitH}時間を超える7日間が ${e.overWins.length}通りあります。最大は ${md(r.winFrom)}〜${md(r.date)} の ${fmtHM(r.win)}（${fmtHM(r.win-LIM)} 超過）</li>`);
+    }else if(e.warnWins.length){
+      const r=e.warnWins.reduce((a,b)=>b.win>a.win?b:a);
+      al.push(`<li style="background:var(--warn-bg)">上限まで残りわずかの7日間があります。${md(r.winFrom)}〜${md(r.date)} で ${fmtHM(r.win)}（残り ${fmtHM(LIM-r.win)}）</li>`);
+    }
+    e.miss.forEach(r=>al.push(`<li style="background:var(--miss-bg)">${md(r.date)}　${r.missing.join("・")}の打刻がありません。確定後にもう一度読み込んでください</li>`));
+    e.paidMiss.forEach(r=>al.push(`<li style="background:var(--warn-bg)">${md(r.date)}　有給の時間が未入力です。表の「労働」欄に時間を入れると7日間の合計に入ります</li>`));
+    if(!al.length) al.push(`<li style="background:var(--ok-bg)">問題は見つかりませんでした</li>`);
+    h+=`<ul class="alerts">${al.join("")}</ul>`;
+
+    h+=`<div class="tbl-wrap"><table><thead><tr>
+      <th>日付</th><th>種別</th><th>出勤</th><th>退勤</th><th>労働</th><th>休憩</th><th>必要休憩</th><th>休憩判定</th>
+      <th>この日までの7日間合計</th><th>追加できる時間</th></tr></thead><tbody>`;
+    e.list.forEach(r=>{
+      const wd=r.date.getDay();
+      const off=!r.worked;
+      let st;
+      if(r.missing&&r.missing.length) st=`<span class="st c-miss">打刻漏れ</span>`;
+      else if(r.work==null||r.work===0) st="";
+      else if(r.brkNG) st=`<span class="st c-ng">${r.short}分不足</span>`;
+      else st=`<span class="st c-ok">OK</span>`;
+      const pct=Math.min(100,r.win/(LIM*1.15)*100), limPos=100/1.15;
+      h+=`<tr class="${off?"off":""} ${wd===0?"sun":wd===6?"sat":""}">
+        <td>${md(r.date)}</td><td>${r.paid?'<span class="st c-warn">'+esc(r.kind)+'</span>':esc(r.kind||"")}</td><td>${esc(r.inT||"")}</td><td>${esc(r.outT||"")}</td>
+        <td>${r.paid?`<input class="pin yk" data-name="${esc(e.name)}" data-key="${r.key}" value="${esc(yukyu[ykey(e.name,r.key)]||"")}" placeholder="有給 時間" inputmode="decimal" style="width:80px">`:(r.work?fmtHM(r.work):"")}</td><td>${r.worked&&r.brk!=null?r.brk+"分":""}</td>
+        <td>${r.req?r.req+"分":""}</td><td>${st}</td>
+        <td><div class="bar"><i class="${r.winLv}" style="width:${pct}%"></i><b class="lim" style="left:${limPos}%"></b><span>${fmtHM(r.win)}${r.partial?" ※前月データなし":""}</span></div></td>
+        <td>${fmtHM(r.room)}</td></tr>`;
+    });
+    h+=`</tbody></table></div></section>`;
+  });
+  $("out").innerHTML=h;
+  $("out").querySelectorAll("input.yk").forEach(inp=>{
+    inp.addEventListener("change",()=>{
+      const k=ykey(inp.dataset.name,inp.dataset.key), v=inp.value.trim();
+      if(v) yukyu[k]=v; else delete yukyu[k];
+      try{ localStorage.setItem(YKEY,JSON.stringify(yukyu)); }catch(_){}
+      const y=window.scrollY; render(); renderPlan(); window.scrollTo(0,y);
+    });
+    inp.addEventListener("keydown",e=>{ if(e.key==="Enter") inp.blur(); });
+  });
+}
+
+/* ===== シフト予定 ===== */
+const PKEY="kinmu-plan-v1";
+let plan={staff:{}}; // nameKey -> {name, d:{dateKey: raw}}
+try{ const s=localStorage.getItem(PKEY); if(s) plan=JSON.parse(s)||plan; }catch(_){}
+let curStaff=null;
+function savePlan(){ try{ localStorage.setItem(PKEY,JSON.stringify(plan)); }catch(_){} }
+function nkey(s){ return String(s||"").replace(/[\s　]/g,""); }
+function hankaku(s){ return String(s).replace(/[０-９：．－～]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[〜ー−]/g,"-").replace(/~/g,"-").trim(); }
+
+/* 予定入力 → 実働分数 */
+function parsePlan(raw){
+  let s=hankaku(raw||"");
+  if(!s) return {min:null};
+  if(/^有給?/.test(s)){ s=s.replace(/^有給?\s*/,""); const v=hoursToMin(s); return v==null?{min:null,err:true}:{min:v,paid:true}; }
+  let m=s.match(/^(\d{1,2})(?::(\d{2}))?\s*-\s*(\d{1,2})(?::(\d{2}))?$/);
+  if(m){
+    const a=(+m[1])*60+(+(m[2]||0)), b=(+m[3])*60+(+(m[4]||0));
+    const span=b>a?b-a:b+1440-a;
+    const brk= span>525?60 : span>360?45 : 0;
+    return {min:span-brk, brk, range:true};
+  }
+  m=s.match(/^(\d{1,2}):(\d{2})$/);
+  if(m) return {min:(+m[1])*60+(+m[2])};
+  if(/^\d+(\.\d+)?$/.test(s)) return {min:Math.round(parseFloat(s)*60)};
+  return {min:null, err:true};
+}
+
+/* 実績（CSV）を 名前→日付→分 に */
+function actualMap(){
+  const map=new Map();
+  for(const r of allRecs){
+    const k=nkey(r.name);
+    if(!map.has(k)) map.set(k,{name:r.name,d:new Map()});
+    const e=map.get(k), prev=e.d.get(r.key);
+    if(!prev||(r.worked&&!prev.worked)) e.d.set(r.key,r);
+  }
+  return map;
+}
+function staffKeys(){
+  const set=new Map();
+  for(const [k,v] of actualMap()) set.set(k,v.name);
+  for(const k in plan.staff) set.set(k,plan.staff[k].name);
+  return [...set.entries()].sort((a,b)=>a[1].localeCompare(b[1],"ja"));
+}
+function monthDays(ym){
+  const [y,m]=ym.split("-").map(Number);
+  const days=[]; const first=new Date(y,m-1,1), last=new Date(y,m,0);
+  for(let d=new Date(first); d<=addDays(last,6); d=addDays(d,1)) days.push({date:new Date(d),key:dkey(d),next:d>last});
+  return days;
+}
+/* 1人分の月の計算 */
+function calcStaff(k, ym, act){
+  const days=monthDays(ym);
+  const p=(plan.staff[k]&&plan.staff[k].d)||{};
+  const a=act.get(k);
+  // 7日窓のため、さらに6日先まで
+  const ext=days.concat(Array.from({length:6},(_,i)=>{const d=addDays(days[days.length-1].date,i+1);return {date:d,key:dkey(d),next:true,pad:true};}));
+  ext.forEach(x=>{
+    const pp=parsePlan(p[x.key]); x.raw=p[x.key]||""; x.plan=pp.min; x.pinfo=pp;
+    const r=a&&a.d.get(x.key);
+    x.hasAct=!!r && !(r.missing&&r.missing.length);
+    x.paidAct = x.hasAct && r.paid;
+    x.act = x.hasAct ? (r.work||0)+(r.paid?(paidMin(r.name,x.key)||0):0) : null;
+    x.fc = x.hasAct ? x.act : (x.plan||0);
+  });
+  const LIM=cfg().limitH*60, WARN=cfg().warnH*60;
+  let mx={plan:0,fc:0,act:0}, anyAct=false;
+  days.forEach((x,i)=>{
+    const w=ext.slice(i,i+7);
+    x.to=w[6].date;
+    x.p7=w.reduce((s,y)=>s+(y.plan||0),0);
+    x.a7=w.some(y=>y.hasAct)?w.reduce((s,y)=>s+(y.act||0),0):null;
+    x.f7=w.reduce((s,y)=>s+y.fc,0);
+    if(x.hasAct) anyAct=true;
+    if(!x.next){ mx.plan=Math.max(mx.plan,x.p7); mx.fc=Math.max(mx.fc,x.f7); if(x.a7!=null) mx.act=Math.max(mx.act,x.a7); }
+  });
+  const lv=v=>v>LIM?"ng":(v>=WARN?"warn":"ok");
+  const top=anyAct?mx.fc:mx.plan;
+  const hasPlan=Object.keys(p).some(kk=>kk.startsWith(ym)&&p[kk]);
+  return {days,ext,mx,anyAct,lv,LIM,WARN,status:(hasPlan||anyAct)?lv(top):"none"};
+}
+
+function renderStaff(){
+  const ym=$("planMonth").value, act=actualMap(), list=staffKeys();
+  if(curStaff&&!list.some(([k])=>k===curStaff)) curStaff=null;
+  if(!curStaff&&list.length) curStaff=list[0][0];
+  $("staffList").innerHTML = list.length ? list.map(([k,n])=>{
+    const c=calcStaff(k,ym,act);
+    return `<button class="sbtn ${k===curStaff?"on":""}" data-k="${esc(k)}"><span class="dot ${c.status}"></span>${esc(n)}</button>`;
+  }).join("") : `<span class="files">「スタッフ名を追加」から名前を入れるか、勤怠CSVを読み込んでください</span>`;
+  $("staffList").querySelectorAll(".sbtn").forEach(b=>b.onclick=()=>{curStaff=b.dataset.k;renderPlan();});
+}
+
+function renderPlan(){
+  renderStaff();
+  const ym=$("planMonth").value;
+  if(!curStaff){ $("planOut").innerHTML=""; return; }
+  const act=actualMap(), name=(plan.staff[curStaff]&&plan.staff[curStaff].name)||(act.get(curStaff)||{}).name||curStaff;
+  const c=calcStaff(curStaff,ym,act);
+  let h=`<section class="emp"><h2>${esc(name)}　${ym.replace("-","年")}月</h2>
+    <div class="sum" id="planKpi"></div>
+    <div class="tbl-wrap"><table><thead><tr>
+      <th>日付</th><th>予定（入力）</th><th>実績</th><th>7日間</th><th>予定の7日間計</th>${c.anyAct?"<th>実績の7日間計</th><th>見込み（実績＋予定）</th>":""}
+    </tr></thead><tbody>`;
+  c.days.forEach((x,i)=>{
+    const wd=x.date.getDay();
+    h+=`<tr class="${x.next?"nextm":""} ${wd===0?"sun":wd===6?"sat":""}">
+      <td>${md(x.date)}</td>
+      <td><input class="pin" data-key="${x.key}" data-i="${i}" value="${esc(x.raw)}" inputmode="decimal" placeholder="-"><span class="net" id="net${i}"></span></td>
+      <td id="act${i}"></td>
+      <td class="l" style="font-size:12px;color:var(--sub)">${x.next?"翌月分の入力":md(x.date)+"〜"+md(x.to)}</td>
+      <td id="p7${i}"></td>${c.anyAct?`<td id="a7${i}"></td><td id="f7${i}"></td>`:""}
+    </tr>`;
+  });
+  h+=`</tbody></table></div>
+    <div class="no-print" style="margin-top:10px;display:flex;gap:8px">
+      <button class="btn" id="clearStaffPlan">この月の予定を消す</button>
+      ${act.has(curStaff)?"":`<button class="btn" id="delStaff">このスタッフを削除</button>`}
+    </div></section>`;
+  h+=renderPlanOverview(ym,act);
+  $("planOut").innerHTML=h;
+  const ins=[...$("planOut").querySelectorAll("input.pin")];
+  ins.forEach((inp,idx)=>{
+    inp.addEventListener("input",()=>{
+      if(!plan.staff[curStaff]) plan.staff[curStaff]={name,d:{}};
+      const v=inp.value.trim();
+      if(v) plan.staff[curStaff].d[inp.dataset.key]=v; else delete plan.staff[curStaff].d[inp.dataset.key];
+      savePlan(); recalcPlan();
+    });
+    inp.addEventListener("keydown",e=>{
+      if(e.key==="Enter"||e.key==="ArrowDown"){e.preventDefault();(ins[idx+1]||inp).focus();(ins[idx+1]||inp).select();}
+      if(e.key==="ArrowUp"){e.preventDefault();(ins[idx-1]||inp).focus();(ins[idx-1]||inp).select();}
+    });
+  });
+  const cs=$("clearStaffPlan");
+  if(cs) cs.onclick=()=>{ if(!confirm(name+" の "+ym+" の予定を消しますか？")) return;
+    const d=(plan.staff[curStaff]||{}).d||{}; Object.keys(d).forEach(k=>{if(k.startsWith(ym)) delete d[k];}); savePlan(); renderPlan(); };
+  const ds=$("delStaff");
+  if(ds) ds.onclick=()=>{ if(!confirm(name+" を削除しますか？（入力した予定も消えます）")) return; delete plan.staff[curStaff]; curStaff=null; savePlan(); renderPlan(); };
+  recalcPlan();
+}
+
+function barHTML(v,LIM,WARN){
+  const lv=v>LIM?"ng":(v>=WARN?"warn":"ok"), pct=Math.min(100,v/(LIM*1.15)*100);
+  return `<div class="bar"><i class="${lv}" style="width:${pct}%"></i><b class="lim" style="left:${100/1.15}%"></b><span>${fmtHM(v)}${v>LIM?"　"+fmtHM(v-LIM)+"超過":""}</span></div>`;
+}
+function recalcPlan(){
+  const ym=$("planMonth").value, act=actualMap();
+  const c=calcStaff(curStaff,ym,act);
+  c.days.forEach((x,i)=>{
+    const net=$("net"+i);
+    if(net) net.innerHTML = x.pinfo.err?'<span class="bad">入力を確認</span>' : (x.pinfo.paid?`有給 ${fmtHM(x.plan)}`:x.pinfo.range?`実働 ${fmtHM(x.plan)}（休憩${x.pinfo.brk}分）`:"");
+    const a=$("act"+i); if(a) a.textContent = x.hasAct ? (x.paidAct?"有給 "+fmtHM(x.act):(x.act?fmtHM(x.act):"休")) : "";
+    if(x.next){ ["p7","a7","f7"].forEach(id=>{const el=$(id+i); if(el) el.innerHTML="";}); return; }
+    $("p7"+i).innerHTML=barHTML(x.p7,c.LIM,c.WARN);
+    if(c.anyAct){ $("a7"+i).innerHTML=x.a7==null?"":fmtHM(x.a7); $("f7"+i).innerHTML=barHTML(x.f7,c.LIM,c.WARN); }
+  });
+  const ngP=c.days.filter(x=>!x.next&&x.p7>c.LIM).length, ngF=c.days.filter(x=>!x.next&&x.f7>c.LIM).length;
+  const k=(cls,l,v,s)=>`<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${s?`<div class="l">${s}</div>`:""}</div>`;
+  const lv=v=>v>c.LIM?"ng":(v>=c.WARN?"warn":"ok");
+  let kp=k(lv(c.mx.plan),"予定の最大7日間計",fmtHM(c.mx.plan), ngP?`上限超え ${ngP}通り`:"上限以内");
+  if(c.anyAct) kp+=k(lv(c.mx.fc),"見込みの最大7日間計",fmtHM(c.mx.fc), ngF?`上限超え ${ngF}通り`:"上限以内");
+  const tot=c.days.filter(x=>!x.next).reduce((s,x)=>s+(x.plan||0),0);
+  kp+=k("","この月の予定合計",fmtHM(tot),"");
+  $("planKpi").innerHTML=kp;
+  renderStaff();
+  const ov=$("planOverview"); if(ov) ov.outerHTML=renderPlanOverview(ym,act);
+}
+function renderPlanOverview(ym,act){
+  const list=staffKeys(); if(!list.length) return "";
+  let h=`<section class="emp" id="planOverview"><h2>全員の一覧</h2><div class="tbl-wrap"><table style="min-width:0"><thead><tr><th>スタッフ</th><th>予定の最大7日間計</th><th>見込みの最大7日間計</th><th>判定</th></tr></thead><tbody>`;
+  list.forEach(([k,n])=>{
+    const c=calcStaff(k,ym,act);
+    const lab={ng:'<span class="st c-ng">上限超え</span>',warn:'<span class="st c-warn">注意</span>',ok:'<span class="st c-ok">OK</span>',none:'<span class="files">予定なし</span>'}[c.status];
+    h+=`<tr><td class="l">${esc(n)}</td><td>${fmtHM(c.mx.plan)}</td><td>${c.anyAct?fmtHM(c.mx.fc):"-"}</td><td>${lab}</td></tr>`;
+  });
+  return h+`</tbody></table></div></section>`;
+}
+
+(function initPlan(){
+  const now=new Date(), nx=new Date(now.getFullYear(),now.getMonth()+1,1);
+  $("planMonth").value = nx.getFullYear()+"-"+String(nx.getMonth()+1).padStart(2,"0"); // 既定は来月（シフト作成用）
+  $("planMonth").onchange=renderPlan;
+  const add=()=>{ const n=$("newStaff").value.trim(); if(!n) return; const k=nkey(n);
+    if(!plan.staff[k]) plan.staff[k]={name:n,d:{}}; curStaff=k; $("newStaff").value=""; savePlan(); renderPlan(); };
+  $("addStaff").onclick=add; $("newStaff").addEventListener("keydown",e=>{if(e.key==="Enter")add();});
+  $("exportPlan").onclick=()=>{
+    const blob=new Blob([JSON.stringify(plan,null,1)],{type:"application/json"});
+    const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="shift-yotei-"+dkey(new Date())+".json"; a.click();
+  };
+  $("importPlanBtn").onclick=()=>$("importPlan").click();
+  $("importPlan").onchange=async e=>{
+    const f=e.target.files[0]; if(!f) return;
+    try{ const d=JSON.parse(await f.text()); if(!d.staff) throw 0;
+      for(const k in d.staff){ if(!plan.staff[k]) plan.staff[k]={name:d.staff[k].name,d:{}}; Object.assign(plan.staff[k].d,d.staff[k].d||{}); }
+      savePlan(); renderPlan(); }catch(_){ alert("予定ファイルを読み込めませんでした"); }
+    e.target.value="";
+  };
+  document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
+    document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x===t));
+    $("tabPlan").hidden=t.dataset.tab!=="plan"; $("tabActual").hidden=t.dataset.tab!=="actual";
+  });
+})();
+
+const drop=$("drop"), fi=$("file");
+drop.onclick=()=>fi.click();
+fi.onchange=()=>{ handleFiles([...fi.files]); fi.value=""; };
+["dragenter","dragover"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over");}));
+["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over");}));
+drop.addEventListener("drop",e=>handleFiles([...e.dataTransfer.files]));
+document.addEventListener("dragover",e=>e.preventDefault());
+document.addEventListener("drop",e=>e.preventDefault());
+["limitH","warnH","t1","b1","t2","b2"].forEach(id=>$(id).addEventListener("input",render));
+$("printBtn").onclick=()=>window.print();
+$("clearBtn").onclick=()=>{ allRecs=[]; fileNames=[]; render(); renderPlan(); };
+["limitH","warnH"].forEach(id=>$(id).addEventListener("input",()=>renderPlan()));
+renderPlan();
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
