@@ -395,7 +395,8 @@ async function handleFiles(files){
 
 function render(){
   renderTargets();
-  $("files").innerHTML = fileNames.length ? "読み込み済み："+fileNames.map((n,i)=>`<span class="fchip">${esc(n)}<button class="fx" data-i="${i}" title="このCSVを外す">×</button></span>`).join("") : "";
+  const wasOpen=!!($("files").querySelector("details")||{}).open;
+  $("files").innerHTML = fileNames.length ? `<details ${wasOpen?"open":""}><summary style="cursor:pointer">CSV ${fileNames.length}件 読み込み済み（タップで表示・外す）</summary><div style="margin-top:4px">`+fileNames.map((n,i)=>`<span class="fchip">${esc(n)}<button class="fx" data-i="${i}" title="このCSVを外す">×</button></span>`).join("")+`</div></details>` : "";
   $("files").querySelectorAll(".fx").forEach(b=>b.onclick=()=>{
     const f=csvFiles[+b.dataset.i]; if(!f||!confirm(f.name+" を外しますか？")) return;
     csvFiles.splice(+b.dataset.i,1); saveCsv(); rebuild(); render(); });
