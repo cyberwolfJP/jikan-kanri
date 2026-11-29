@@ -273,13 +273,13 @@ function analyze(recs, cfg, ym){
     const inM=list.map(r=>r.key.startsWith(ym));
     const view=list.filter((r,i)=>inM[i]);
     // 目安：この月に終わる7日間がすべて上限以内になるよう、勤務日の時間を減らす案（実績は変えない）
-    const sug=[], moves=[];
+    const sug=[], moves=[]; let stillOver=0;
     if(tgt){
-      // 減らしても1日4時間は残す。それでも収まらないときだけ、その日をまるごと休みにする
+      // 減らしても1日4時間は残す（休みにはしない）
       const MINSHIFT=240;
       // 減らすのも移すのも、表示している月の中の日だけ（前月の日は動かさない）
-      const w=W.slice(), soft=list.map((r,j)=>inM[j]?Math.max(0,(r.work||0)-MINSHIFT):0), hard=list.map((r,j)=>inM[j]?(r.work||0):0);
-      let canCut=soft, phase=0;
+      const w=W.slice(), soft=list.map((r,j)=>inM[j]?Math.max(0,(r.work||0)-MINSHIFT):0);
+      const canCut=soft;
       for(let loop=0;loop<80;loop++){
         const sm=winSums(w);
         const over=[]; sm.forEach((v,i)=>{ if(inM[i]&&v>LIM) over.push(i); });
@@ -290,12 +290,9 @@ function analyze(recs, cfg, ym){
           const cnt=over.filter(i=>j<=i&&j>=i-6).length;
           if(cnt>bc||(cnt===bc&&canCut[j]>bw)){ best=j; bc=cnt; bw=canCut[j]; }
         }
-        if(best<0||bc<=0){
-          if(phase===0){ phase=1; canCut=hard.map((h,j)=>h-((list[j].sugCut)||0)); continue; }
-          break;
-        }
+        if(best<0||bc<=0) break; // 4時間を残す範囲ではこれ以上減らせない
         const need=Math.max(...over.filter(i=>best<=i&&best>=i-6).map(i=>sm[i]-LIM));
-        const cut=phase===1?canCut[best]:Math.min(canCut[best],need); // 4時間未満の勤務は作らない
+        const cut=Math.min(canCut[best],need);
         w[best]-=cut; canCut[best]-=cut;
         const r=list[best];
         r.sugCut=(r.sugCut||0)+cut; r.sugWork=(r.work||0)-r.sugCut;
@@ -330,6 +327,7 @@ function analyze(recs, cfg, ym){
         src.unmoved=rest;
       }
       const after=winSums(w); list.forEach((r,i)=>{ r.win2=after[i]; });
+      stillOver=Math.max(0,...after.filter((v,i)=>inM[i]).map(v=>v-LIM));
       sug.sort((a,b)=>a.key<b.key?-1:1);
     }
     let maxWin={sum:-1};
@@ -338,7 +336,7 @@ function analyze(recs, cfg, ym){
     const overWins=tgt?view.filter(r=>r.win>LIM):[], warnWins=tgt?view.filter(r=>r.win>=WARN&&r.win<=LIM):[];
     const total=view.reduce((a,r)=>a+(r.work||0)+(r.paidMin||0),0), workDays=view.filter(r=>r.work>0).length;
     const lv = (brkNG.length||overWins.length)?"ng":((warnWins.length||miss.length||paidMiss.length)?"warn":"ok");
-    out.push({...e,tgt,list,view,sug,moves,brkNG,miss,paidMiss,overWins,warnWins,maxWin,total,workDays,lv});
+    out.push({...e,stillOver,tgt,list,view,sug,moves,brkNG,miss,paidMiss,overWins,warnWins,maxWin,total,workDays,lv});
   }
   return out.sort((a,b)=>({ng:0,warn:1,ok:2}[a.lv]-{ng:0,warn:1,ok:2}[b.lv])||a.name.localeCompare(b.name,"ja"));
 }
@@ -487,7 +485,7 @@ function render(){
     if(e.sug.length){
       const tot=e.sug.reduce((a,r)=>a+r.sugCut,0), moved=e.moves.reduce((a,m)=>a+m.amt,0), left=tot-moved;
       const dd=r=>md(r.date);
-      h+=`<div class="sugbox"><div class="sugt">こう振り替えていれば問題ありませんでした（目安）</div>`;
+      h+=`<div class="sugbox"><div class="sugt">${e.stillOver>0?"こう振り替えていれば超過を減らせました（目安）":"こう振り替えていれば問題ありませんでした（目安）"}</div>`;
       if(e.moves.length){
         h+=`<table class="sugtbl"><thead><tr><th>はみ出た日</th><th>実際 → 目安</th><th>移す時間</th><th></th><th>移す先</th><th>実際 → 目安</th></tr></thead><tbody>
           ${e.moves.map(m=>`<tr><td>${dd(m.from)}</td><td>${fmtHM(m.from.work)} → <b>${m.from.sugWork>0?fmtHM(m.from.sugWork):"休み"}</b></td>
@@ -496,15 +494,15 @@ function render(){
           ${e.sug.filter(r=>r.unmoved>0).map(r=>`<tr><td>${dd(r)}</td><td>${fmtHM(r.work)} → <b>${r.sugWork>0?fmtHM(r.sugWork):"休み"}</b></td>
             <td class="bad">${fmtHM(r.unmoved)}</td><td>→</td><td colspan="2" style="color:var(--sub)">移せる日がないので減らす</td></tr>`).join("")}
           </tbody></table>`;
-        h+=`<div class="sugn" style="color:var(--ink);font-size:13px">${left>0?`${fmtHM(moved)} を振り替えて、移せる日がない ${fmtHM(left)} を減らせば`:`はみ出た ${fmtHM(tot)} をすべて振り替えれば、労働時間の合計を変えずに`}この月のどの7日間も${c.limitH}時間以内に収まりました。</div>`;
+        h+=`<div class="sugn" style="color:var(--ink);font-size:13px">${left>0?`${fmtHM(moved)} を振り替えて、移せる日がない ${fmtHM(left)} を減らせば`:`はみ出た ${fmtHM(tot)} をすべて振り替えれば、労働時間の合計を変えずに`}${e.stillOver>0?`超過は小さくなりますが、1日4時間を残す範囲では収まりきらず、まだ最大 ${fmtHM(e.stillOver)} 超えます。`:`この月のどの7日間も${c.limitH}時間以内に収まりました。`}</div>`;
       }else{
-        h+=`<div class="sugn" style="color:var(--ink);font-size:13px">この月の中には、はみ出た時間を受け入れられる日がありませんでした。下の「減らす場合」をご覧ください。</div>`;
+        h+=`<div class="sugn" style="color:var(--ink);font-size:13px">この月の中には、はみ出た時間を受け入れられる日がありませんでした。下の「減らす場合」をご覧ください。${e.stillOver>0?`1日4時間を残す範囲では収まりきらず、まだ最大 ${fmtHM(e.stillOver)} 超えます。`:""}</div>`;
       }
       h+=`<details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px">減らす場合の目安（振り替えずに削るとき）</summary>
         <table class="sugtbl" style="margin-top:6px"><thead><tr><th>日付</th><th>実際の労働</th><th></th><th>目安</th><th>減らす時間</th></tr></thead><tbody>
         ${e.sug.map(r=>`<tr><td>${dd(r)}</td><td>${fmtHM(r.work)}</td><td>→</td><td class="sugv">${r.sugWork>0?fmtHM(r.sugWork):"休み"}</td><td class="bad">−${fmtHM(r.sugCut)}</td></tr>`).join("")}
         </tbody></table></details>
-        <div class="sugn">はみ出た7日間に重なるこの月の日を1日4時間以上は残して減らし（それでも収まらないときはその日を休みにします。前月の日は動かしません）、その分を近い日から、1日8時間まで・どの7日間も${c.limitH}時間を超えない範囲で移す案です。休みの日に入れる場合は4時間以上入れられる日だけを選びます。実際の勤怠記録は変わりません。表の「労働」欄にも目安を表示しています。</div></div>`;
+        <div class="sugn">はみ出た7日間に重なるこの月の日を1日4時間以上は残して減らし（休みにはしません。前月の日も動かしません）、その分を近い日から、1日8時間まで・どの7日間も${c.limitH}時間を超えない範囲で移す案です。休みの日に入れる場合は4時間以上入れられる日だけを選びます。実際の勤怠記録は変わりません。表の「労働」欄にも目安を表示しています。</div></div>`;
     }
 
     h+=`<div class="tbl-wrap"><table><thead><tr>
