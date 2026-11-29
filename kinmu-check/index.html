@@ -33,6 +33,14 @@
   .ov{background:#fff;border-radius:12px;padding:12px 14px;border-left:6px solid var(--ok);cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.05)}
   .ov.warn{border-left-color:var(--warn)} .ov.ng{border-left-color:var(--ng)}
   .ov .nm{font-weight:700;font-size:15px}
+  .ov{position:relative;transition:.12s}
+  .ov:hover{box-shadow:0 2px 8px rgba(0,0,0,.12)}
+  .ov.open{outline:3px solid #22201c}
+  .ov.done{background:#e8f0fb;border-left-color:#3b6fb6}
+  .ov .nm{padding-right:84px}
+  .ov.done .chk{color:#3b6fb6;font-weight:700}
+  .ov .chk{position:absolute;top:10px;right:12px;font-size:12px;color:var(--sub);display:flex;align-items:center;gap:4px;cursor:pointer}
+  .ov .chk input{width:18px;height:18px}
   .ov .meta{font-size:12px;color:var(--sub);margin:2px 0 8px}
   .chips{display:flex;flex-wrap:wrap;gap:6px}
   .chip{font-size:12px;padding:3px 8px;border-radius:999px;font-weight:600}
@@ -125,12 +133,14 @@
 
   <div id="out"><div class="empty">CSVを読み込むと、ここに結果が表示されます</div></div>
 
-  <div class="note">
-    判定のしかた<br>
+  <details class="note no-print">
+    <summary style="cursor:pointer;font-weight:700">使い方と判定のしかた（タップで開く）</summary>
+    <div style="margin-top:6px">
     ・休憩：CSVの「労働時間」（休憩を除いた実働）が6時間を超える日は45分以上、8時間を超える日は60分以上の休憩が必要として判定します（労働基準法34条）。上の設定で変更できます。<br>
     ・週28時間：曜日の区切りに関係なく、連続する7日間すべて（1〜7日、2〜8日、3〜9日…）の労働時間合計を計算し、上限を超えていないか確認します。留学生の資格外活動は「どの7日間をとっても28時間以内」が原則のためです。長期休業期間中は別の上限になるので、設定の数値を変えて使ってください。<br>
     ・追加できる時間：その日にあと何時間入れても、その日を含むどの7日間も上限を超えないかの目安です。シフトを組むときに使えます。<br>
     ・有給の日も7日間の合計に含めます。CSVで勤務種別が「有休」の日は、表の「労働」欄に有給の時間（例：6、5.5、5:30）を入れてください。入れるまでは「未入力」と表示します。入れた時間はこのブラウザに残ります。<br>
+    ・一覧のスタッフ名をタップすると、その人の詳細（警告・振り替えの目安・日ごとの表）が開きます。もう一度タップするか「閉じる」で閉じます。確認が終わったら「確認済み」にチェックを入れると、カードが青色になります（確認月ごとに記録）。<br>
     ・28時間ルールの対象者は「スタッフチェック」で選べます。対象外のスタッフは休憩だけを確認し、7日間の合計は灰色で参考表示します。<br>
     ・読み込んだCSV、入力した有給時間・手修正・対象者はこのブラウザに自動で残り、画面を更新しても消えません。同じ名前のCSVを読み込むと新しい方に置き換わります。読み込んだCSVを消すときは「クリア」を押してください。別の端末に移すときや念のための控えは「控えを保存」を使ってください。<br>
     ・前月などのCSVも一緒に入れたときは「確認月」で確認する月を選びます。前月のデータは月初の7日間（前月末をまたぐ分）の合計にだけ使い、警告・振り替え・減らす提案は確認月の中の日だけで出します。<br>
@@ -139,7 +149,8 @@
     ・退勤や休憩終了の打刻がない日は「打刻漏れ」として表示し、直すまで合計には入れていません。<br>
     ・読み込んだ月の初めの数日は、前月分がないと7日間の合計が少なく見えます（表に「前月データなし」と出ます）。<br>
     ・最終判断は勤怠システムの確定値と社内ルールでご確認ください。
-  </div>
+    </div>
+  </details>
 </main>
 
 <script>
@@ -383,6 +394,12 @@ function applyManual(r,name){
 /* ===== UI ===== */
 let allRecs=[], fileNames=[];
 let selMonth=""; try{ selMonth=localStorage.getItem("kinmu-month")||""; }catch(_){}
+let openEmp=null; // 詳細を開いているスタッフ
+const DKEY="kinmu-checked-v1";
+let checked={}; // 名前|年月 → true（確認済み）
+try{ checked=JSON.parse(localStorage.getItem(DKEY)||"{}")||{}; }catch(_){ checked={}; }
+function saveChecked(){ try{ localStorage.setItem(DKEY,JSON.stringify(checked)); }catch(_){} }
+function nk(n){ return String(n||"").replace(/[\s\u3000]/g,""); }
 const $=id=>document.getElementById(id);
 function cfg(){ return {limitH:+$("limitH").value||28,warnH:+$("warnH").value||0,t1:+$("t1").value,b1:+$("b1").value,t2:+$("t2").value,b2:+$("b2").value}; }
 function md(d){ return (d.getMonth()+1)+"/"+d.getDate()+"("+WD[d.getDay()]+")"; }
@@ -439,6 +456,9 @@ function render(){
     <select id="monthSel" class="no-print">${months.map(m=>`<option value="${m}" ${m===selMonth?"selected":""}>${ym2(m)}</option>`).join("")}</select>
     <span class="print-only" style="font-weight:700;color:var(--ink)">${ym2(selMonth)}</span>
     ${months.some(m=>m<selMonth)?`<span>前月のデータは、月をまたぐ7日間の合計にだけ使います。確認・提案は${ym2(selMonth)}の中だけです</span>`:""}</div>`;
+  const nDone=res.filter(e=>checked[nk(e.name)+"|"+selMonth]).length;
+  h+=`<div class="files" style="margin:2px 0 8px">スタッフ名をタップすると詳細が開きます　確認済み ${nDone} / ${res.length}人</div>`;
+  if(openEmp&&!res.some(e=>nk(e.name)===openEmp)) openEmp=null;
   h+='<div class="overview">';
   res.forEach((e,i)=>{
     const chips=[];
@@ -451,7 +471,9 @@ function render(){
     const nMan=e.view.filter(r=>r.manual).length;
     if(nMan) chips.push(`<span class="chip c-miss">手修正 ${nMan}日</span>`);
     if(e.paidMiss.length) chips.push(`<span class="chip c-warn">有給時間 未入力 ${e.paidMiss.length}日</span>`);
-    h+=`<div class="ov ${e.lv}" onclick="document.getElementById('emp${i}').scrollIntoView({behavior:'smooth'})">
+    const k=nk(e.name), done=!!checked[k+"|"+selMonth];
+    h+=`<div class="ov ${e.lv} ${done?"done":""} ${openEmp===k?"open":""}" data-open="${esc(k)}">
+      <label class="chk no-print" title="確認済みにする"><input type="checkbox" data-chk="${esc(k)}" ${done?"checked":""}> 確認済み</label>
       <div class="nm">${esc(e.name)}</div>
       <div class="meta">${esc(e.type)}　${e.tgt?"最大7日合計 "+fmtHM(e.maxWin.sum):"休憩のみチェック"}</div>
       <div class="chips">${chips.join("")}</div></div>`;
@@ -459,8 +481,10 @@ function render(){
   h+='</div>';
 
   res.forEach((e,i)=>{
+    if(nk(e.name)!==openEmp) return; // 開いている人だけ詳細を出す
     const mw=e.maxWin, mwLv=!e.tgt?"":(mw.sum>LIM?"ng":(mw.sum>=c.warnH*60?"warn":"ok"));
-    h+=`<section class="emp" id="emp${i}">
+    h+=`<section class="emp" id="empDetail">
+      <button class="btn mini no-print" data-close="1" style="float:right">閉じる</button>
       <h2>${esc(e.name)}${e.tgt?"":' <span class="chip" style="background:#eee;color:#777;font-size:12px">28h対象外</span>'}</h2>
       <div class="files">${esc(e.store)}　${esc(e.type)}　従業員コード ${esc(e.code)}</div>
       <div class="sum">
@@ -531,6 +555,16 @@ function render(){
     h+=`</tbody></table></div></section>`;
   });
   $("out").innerHTML=h;
+  $("out").querySelectorAll("[data-chk]").forEach(cb=>{
+    cb.onclick=ev=>ev.stopPropagation();
+    cb.onchange=()=>{ const key=cb.dataset.chk+"|"+selMonth; if(cb.checked) checked[key]=true; else delete checked[key]; saveChecked(); render(); };
+  });
+  $("out").querySelectorAll(".chk").forEach(l=>l.onclick=ev=>ev.stopPropagation());
+  $("out").querySelectorAll("[data-open]").forEach(card=>card.onclick=()=>{
+    openEmp = openEmp===card.dataset.open ? null : card.dataset.open; editKey=null; render();
+    const d=$("empDetail"); if(d) d.scrollIntoView({behavior:"smooth",block:"start"});
+  });
+  const cl=$("out").querySelector("[data-close]"); if(cl) cl.onclick=()=>{ openEmp=null; editKey=null; render(); };
   $("monthSel").onchange=e=>{ selMonth=e.target.value; try{localStorage.setItem("kinmu-month",selMonth);}catch(_){} editKey=null; render(); };
   const ed=$("out").querySelector("tr.editing");
   if(ed){ const kind=ed.querySelector(".m-kind"), sync=()=>ed.querySelectorAll(".m-time").forEach(i=>i.disabled=kind.value!=="勤務");
@@ -605,7 +639,7 @@ function renderTargets(){
 
 /* ===== 控え（有給時間・手修正・対象者） ===== */
 $("exportBk").onclick=()=>{
-  const blob=new Blob([JSON.stringify({yukyu,manual,target},null,1)],{type:"application/json"});
+  const blob=new Blob([JSON.stringify({yukyu,manual,target,checked},null,1)],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="kinmu-check-"+dkey(new Date())+".json"; a.click();
 };
 $("importBkBtn").onclick=()=>$("importBk").click();
@@ -615,6 +649,7 @@ $("importBk").onchange=async e=>{
     if(d.yukyu){ Object.assign(yukyu,d.yukyu); try{ localStorage.setItem(YKEY,JSON.stringify(yukyu)); }catch(_){} }
     if(d.manual){ Object.assign(manual,d.manual); saveManual(); }
     if(d.target){ Object.assign(target,d.target); saveTarget(); }
+    if(d.checked){ Object.assign(checked,d.checked); saveChecked(); }
     render(); }catch(_){ alert("控えファイルを読み込めませんでした"); }
   e.target.value="";
 };
