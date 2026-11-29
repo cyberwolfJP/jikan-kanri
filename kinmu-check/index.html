@@ -66,6 +66,20 @@
   td input.pin:focus{outline:2px solid var(--accent);background:#fff}
   .bad{color:var(--ng);font-weight:700}
   .btn.mini{padding:4px 9px;font-size:12px}
+  .months{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 6px;font-size:13px;color:var(--sub)}
+  .mbtn{padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:14px;cursor:pointer}
+  .mbtn.on{background:#22201c;color:#fff;border-color:#22201c;font-weight:700}
+  .fchip{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px;margin:2px 4px 2px 0}
+  .fx{border:none;background:#eee;border-radius:50%;width:18px;height:18px;line-height:18px;padding:0;cursor:pointer;font-size:12px;color:#666}
+  .sugbox{border:2px solid var(--ng);border-radius:12px;padding:12px 14px;margin:0 0 14px;background:#fffafa}
+  .sugt{font-weight:700;color:var(--ng);margin-bottom:8px}
+  .sugtbl{min-width:0;width:auto;font-size:14px}
+  .sugtbl td,.sugtbl th{padding:5px 12px}
+  .sugv{font-weight:700;font-size:15px}
+  .sugn{font-size:12px;color:var(--sub);margin-top:8px;line-height:1.6}
+  .sugcell{display:block;font-size:11px;color:var(--ng);font-weight:700}
+  tr.sugrow td{background:#fff3f3}
+  .rng{display:block;font-size:11px;color:var(--ng);margin-top:2px}
   tr.editing td{background:#fff8e6}
   tr.editing input,tr.editing select{padding:4px 5px;border:1px solid #cfc9bd;border-radius:6px;font-size:13px}
   tr.editing input:disabled{opacity:.35}
@@ -117,6 +131,8 @@
     ・有給の日も7日間の合計に含めます。CSVで勤務種別が「有休」の日は、表の「労働」欄に有給の時間（例：6、5.5、5:30）を入れてください。入れるまでは「未入力」と表示します。入れた時間はこのブラウザに残ります。<br>
     ・28時間ルールの対象者は「スタッフチェック」で選べます。対象外のスタッフは休憩だけを確認し、7日間の合計は灰色で参考表示します。<br>
     ・読み込んだCSV、入力した有給時間・手修正・対象者はこのブラウザに自動で残り、画面を更新しても消えません。同じ名前のCSVを読み込むと新しい方に置き換わります。読み込んだCSVを消すときは「クリア」を押してください。別の端末に移すときや念のための控えは「控えを保存」を使ってください。<br>
+    ・前月などのCSVも一緒に入れたときは「表示する月」で月を切り替えます。7日間はその最終日の月で数えるので、月初の行には前月末の日数も含めた合計が出ます。<br>
+    ・28時間を超えた月には「こうしていれば問題ありませんでした（目安）」として、どの日の労働を何時間にしていれば上限以内に収まったかを表示します。超えた7日間に重なる日が多いところから、1日3時間以上は残す形で（それでも足りないときは休みにして）直す案です。次のシフトづくりの参考にしてください。実際の勤怠記録は変わりません。<br>
     ・打刻漏れや打刻ミスは、各日の「修正」から出勤・退勤・休憩・労働時間、または有給・休みに直せます。直した日は「手修正」と表示され、CSVを読み込み直しても修正が優先されます。「CSVに戻す」で元に戻せます。<br>
     ・退勤や休憩終了の打刻がない日は「打刻漏れ」として表示し、直すまで合計には入れていません。<br>
     ・読み込んだ月の初めの数日は、前月分がないと7日間の合計が少なく見えます（表に「前月データなし」と出ます）。<br>
@@ -209,18 +225,17 @@ function extractRecords(rows){
   return recs;
 }
 
-function analyze(recs, cfg){
+function analyze(recs, cfg, ym){
   const byEmp=new Map();
   for(const r of recs){
     if(!byEmp.has(r.code)) byEmp.set(r.code,{code:r.code,name:r.name,type:r.type,store:r.store,days:new Map()});
-    const e=byEmp.get(r.code);
-    const prev=e.days.get(r.key);
-    e.days.set(r.key,r); // 同じ日が複数あるときは後から読み込んだCSVを優先
+    byEmp.get(r.code).days.set(r.key,r); // 同じ日が複数あるときは後から読み込んだCSVを優先
   }
   const LIM=cfg.limitH*60, WARN=cfg.warnH*60;
   const out=[];
   for(const e of byEmp.values()){
     const keys=[...e.days.keys()].sort();
+    if(!keys.some(k=>k.startsWith(ym))) continue; // この月にいない人は出さない
     const first=e.days.get(keys[0]).date, last=e.days.get(keys[keys.length-1]).date;
     const list=[];
     for(let d=new Date(first); d<=last; d=addDays(d,1)){
@@ -232,7 +247,6 @@ function analyze(recs, cfg){
       if(r.paid){ const pm=paidMin(e.name,r.key); r.paidMin=pm; r.paidMissing=pm==null; } });
     const W=list.map(r=>(r.work||0)+(r.paidMin||0));
     const tgt=isTarget(e.name);
-    // 休憩判定
     for(const r of list){
       r.req=0;
       if(r.work!=null){
@@ -242,25 +256,58 @@ function analyze(recs, cfg){
       r.brkNG = r.work!=null && r.brk < r.req;
       r.short = r.brkNG ? r.req-r.brk : 0;
     }
-    // 7日ローリング（その日で終わる7日間）
-    let maxWin={sum:-1};
+    const winSums=w=>w.map((_,i)=>{ let s=0; for(let j=Math.max(0,i-6);j<=i;j++) s+=w[j]; return s; });
+    const sums=winSums(W);
     list.forEach((r,i)=>{
-      let s=0; for(let j=Math.max(0,i-6);j<=i;j++) s+=W[j];
-      r.win=s; r.winFrom=list[Math.max(0,i-6)].date; r.partial=i<6;
-      r.winLv = !tgt?"off":(s>LIM?"ng":(s>=WARN?"warn":"ok"));
-      if(s>maxWin.sum) maxWin={sum:s,from:r.winFrom,to:r.date,partial:r.partial};
+      r.win=sums[i]; r.winFrom=list[Math.max(0,i-6)].date; r.partial=i<6;
+      r.winLv = !tgt?"off":(r.win>LIM?"ng":(r.win>=WARN?"warn":"ok"));
     });
-    // その日に追加できる時間：その日を含む全ての7日間の最大合計
     list.forEach((r,i)=>{
       let mx=0;
       for(let end=i; end<=Math.min(list.length-1,i+6); end++) mx=Math.max(mx,list[end].win);
       r.room=Math.max(0,LIM-mx);
     });
-    const brkNG=list.filter(r=>r.brkNG), miss=list.filter(r=>r.missing&&r.missing.length), paidMiss=tgt?list.filter(r=>r.paidMissing):[];
-    const overWins=tgt?list.filter(r=>r.win>LIM):[], warnWins=tgt?list.filter(r=>r.win>=WARN&&r.win<=LIM):[];
-    const total=W.reduce((a,b)=>a+b,0), workDays=list.filter(r=>r.work>0).length;
+    // 表示する月の範囲（7日間はその最終日が属する月で数える）
+    const inM=list.map(r=>r.key.startsWith(ym));
+    const view=list.filter((r,i)=>inM[i]);
+    // 目安：この月に終わる7日間がすべて上限以内になるよう、勤務日の時間を減らす案（実績は変えない）
+    const sug=[];
+    if(tgt){
+      // まずは1日3時間を残す範囲で減らし、それでも足りないときだけ休みにする
+      const MINSHIFT=180;
+      const w=W.slice(), soft=list.map(r=>Math.max(0,(r.work||0)-MINSHIFT)), hard=list.map(r=>r.work||0);
+      let canCut=soft, phase=0;
+      for(let loop=0;loop<80;loop++){
+        const sm=winSums(w);
+        const over=[]; sm.forEach((v,i)=>{ if(inM[i]&&v>LIM) over.push(i); });
+        if(!over.length) break;
+        let best=-1,bc=-1,bw=-1;
+        for(let j=0;j<list.length;j++){
+          if(canCut[j]<=0) continue;
+          const cnt=over.filter(i=>j<=i&&j>=i-6).length;
+          if(cnt>bc||(cnt===bc&&canCut[j]>bw)){ best=j; bc=cnt; bw=canCut[j]; }
+        }
+        if(best<0||bc<=0){
+          if(phase===0){ phase=1; canCut=hard.map((h,j)=>h-((list[j].sugCut)||0)); continue; }
+          break;
+        }
+        const need=Math.max(...over.filter(i=>best<=i&&best>=i-6).map(i=>sm[i]-LIM));
+        const cut=Math.min(canCut[best],need);
+        w[best]-=cut; canCut[best]-=cut;
+        const r=list[best];
+        r.sugCut=(r.sugCut||0)+cut; r.sugWork=(r.work||0)-r.sugCut;
+        if(!sug.includes(r)) sug.push(r);
+      }
+      const after=winSums(w); list.forEach((r,i)=>{ r.win2=after[i]; });
+      sug.sort((a,b)=>a.key<b.key?-1:1);
+    }
+    let maxWin={sum:-1};
+    view.forEach(r=>{ if(r.win>maxWin.sum) maxWin={sum:r.win,from:r.winFrom,to:r.date,partial:r.partial}; });
+    const brkNG=view.filter(r=>r.brkNG), miss=view.filter(r=>r.missing&&r.missing.length), paidMiss=tgt?view.filter(r=>r.paidMissing):[];
+    const overWins=tgt?view.filter(r=>r.win>LIM):[], warnWins=tgt?view.filter(r=>r.win>=WARN&&r.win<=LIM):[];
+    const total=view.reduce((a,r)=>a+(r.work||0)+(r.paidMin||0),0), workDays=view.filter(r=>r.work>0).length;
     const lv = (brkNG.length||overWins.length)?"ng":((warnWins.length||miss.length||paidMiss.length)?"warn":"ok");
-    out.push({...e,tgt,list,brkNG,miss,paidMiss,overWins,warnWins,maxWin,total,workDays,lv});
+    out.push({...e,tgt,list,view,sug,brkNG,miss,paidMiss,overWins,warnWins,maxWin,total,workDays,lv});
   }
   return out.sort((a,b)=>({ng:0,warn:1,ok:2}[a.lv]-{ng:0,warn:1,ok:2}[b.lv])||a.name.localeCompare(b.name,"ja"));
 }
@@ -306,6 +353,7 @@ function applyManual(r,name){
 
 /* ===== UI ===== */
 let allRecs=[], fileNames=[];
+let selMonth=""; try{ selMonth=localStorage.getItem("kinmu-month")||""; }catch(_){}
 const $=id=>document.getElementById(id);
 function cfg(){ return {limitH:+$("limitH").value||28,warnH:+$("warnH").value||0,t1:+$("t1").value,b1:+$("b1").value,t2:+$("t2").value,b2:+$("b2").value}; }
 function md(d){ return (d.getMonth()+1)+"/"+d.getDate()+"("+WD[d.getDay()]+")"; }
@@ -347,11 +395,18 @@ async function handleFiles(files){
 
 function render(){
   renderTargets();
-  $("files").textContent = fileNames.length ? "読み込み済み："+fileNames.join("、") : "";
+  $("files").innerHTML = fileNames.length ? "読み込み済み："+fileNames.map((n,i)=>`<span class="fchip">${esc(n)}<button class="fx" data-i="${i}" title="このCSVを外す">×</button></span>`).join("") : "";
+  $("files").querySelectorAll(".fx").forEach(b=>b.onclick=()=>{
+    const f=csvFiles[+b.dataset.i]; if(!f||!confirm(f.name+" を外しますか？")) return;
+    csvFiles.splice(+b.dataset.i,1); saveCsv(); rebuild(); render(); });
   if(!allRecs.length){ $("out").innerHTML='<div class="empty">CSVを読み込むと、ここに結果が表示されます</div>'; return; }
   const c=cfg(), LIM=c.limitH*60;
-  const res=analyze(allRecs,c);
-  let h='<div class="overview">';
+  const months=[...new Set(allRecs.map(r=>r.key.slice(0,7)))].sort();
+  if(!months.includes(selMonth)) selMonth=months[months.length-1];
+  const res=analyze(allRecs,c,selMonth);
+  let h='<div class="months no-print"><span>表示する月</span>'+months.map(m=>`<button class="mbtn ${m===selMonth?"on":""}" data-m="${m}">${m.replace("-","年")}月</button>`).join("")+'</div>';
+  if(months.length>1) h+=`<div class="files">前の月のデータは、月をまたぐ7日間の計算にだけ使います（表には選んだ月だけを表示）</div>`;
+  h+='<div class="overview">';
   res.forEach((e,i)=>{
     const chips=[];
     chips.push(e.brkNG.length?`<span class="chip c-ng">休憩不足 ${e.brkNG.length}日</span>`:`<span class="chip c-ok">休憩OK</span>`);
@@ -360,7 +415,7 @@ function render(){
     else if(e.warnWins.length) chips.push(`<span class="chip c-warn">${c.limitH}h間近</span>`);
     else chips.push(`<span class="chip c-ok">${c.limitH}h以内</span>`);
     if(e.miss.length) chips.push(`<span class="chip c-miss">打刻漏れ ${e.miss.length}日</span>`);
-    const nMan=e.list.filter(r=>r.manual).length;
+    const nMan=e.view.filter(r=>r.manual).length;
     if(nMan) chips.push(`<span class="chip c-miss">手修正 ${nMan}日</span>`);
     if(e.paidMiss.length) chips.push(`<span class="chip c-warn">有給時間 未入力 ${e.paidMiss.length}日</span>`);
     h+=`<div class="ov ${e.lv}" onclick="document.getElementById('emp${i}').scrollIntoView({behavior:'smooth'})">
@@ -379,13 +434,13 @@ function render(){
         <div class="kpi ${mwLv}"><div class="l">いちばん多い7日間${e.tgt?"":"（28h対象外）"}</div><div class="v">${fmtHM(mw.sum)}</div><div class="l">${md(mw.from)}〜${md(mw.to)}${mw.partial?"（前月データなし）":""}</div></div>
         <div class="kpi ${e.brkNG.length?"ng":"ok"}"><div class="l">休憩不足の日</div><div class="v">${e.brkNG.length}日</div></div>
         <div class="kpi ${e.miss.length?"warn":"ok"}"><div class="l">打刻漏れ</div><div class="v">${e.miss.length}日</div></div>
-        <div class="kpi"><div class="l">期間の労働時間 / 出勤日数</div><div class="v">${fmtHM(e.total)}</div><div class="l">${e.workDays}日</div></div>
+        <div class="kpi"><div class="l">この月の労働時間 / 出勤日数</div><div class="v">${fmtHM(e.total)}</div><div class="l">${e.workDays}日</div></div>
       </div>`;
     const al=[];
     e.brkNG.forEach(r=>al.push(`<li style="background:var(--ng-bg)">${md(r.date)}　労働 ${fmtHM(r.work)} に対して休憩 ${r.brk}分（必要 ${r.req}分、${r.short}分不足）</li>`));
     if(e.overWins.length){
-      const r=e.overWins.reduce((a,b)=>b.win>a.win?b:a);
-      al.push(`<li style="background:var(--ng-bg)">${c.limitH}時間を超える7日間が ${e.overWins.length}通りあります。最大は ${md(r.winFrom)}〜${md(r.date)} の ${fmtHM(r.win)}（${fmtHM(r.win-LIM)} 超過）</li>`);
+      const list=e.overWins.map(r=>`${md(r.winFrom)}〜${md(r.date)}　${fmtHM(r.win)}（${fmtHM(r.win-LIM)} 超過）`);
+      al.push(`<li style="background:var(--ng-bg)">${c.limitH}時間を超えた7日間が ${e.overWins.length}通りあります<br><span style="line-height:1.9">${list.join("<br>")}</span></li>`);
     }else if(e.warnWins.length){
       const r=e.warnWins.reduce((a,b)=>b.win>a.win?b:a);
       al.push(`<li style="background:var(--warn-bg)">上限まで残りわずかの7日間があります。${md(r.winFrom)}〜${md(r.date)} で ${fmtHM(r.win)}（残り ${fmtHM(LIM-r.win)}）</li>`);
@@ -394,11 +449,19 @@ function render(){
     e.paidMiss.forEach(r=>al.push(`<li style="background:var(--warn-bg)">${md(r.date)}　有給の時間が未入力です。表の「労働」欄に時間を入れると7日間の合計に入ります</li>`));
     if(!al.length) al.push(`<li style="background:var(--ok-bg)">問題は見つかりませんでした</li>`);
     h+=`<ul class="alerts">${al.join("")}</ul>`;
+    if(e.sug.length){
+      const tot=e.sug.reduce((a,r)=>a+r.sugCut,0);
+      h+=`<div class="sugbox"><div class="sugt">こうしていれば問題ありませんでした（目安）</div>
+        <table class="sugtbl"><thead><tr><th>日付</th><th>実際の労働</th><th></th><th>目安</th><th>減らす時間</th></tr></thead><tbody>
+        ${e.sug.map(r=>`<tr><td>${md(r.date)}${r.key.startsWith(selMonth)?"":"（前月）"}</td><td>${fmtHM(r.work)}</td><td>→</td><td class="sugv">${r.sugWork>0?fmtHM(r.sugWork):"休み"}</td><td class="bad">−${fmtHM(r.sugCut)}</td></tr>`).join("")}
+        </tbody></table>
+        <div class="sugn">合計 ${fmtHM(tot)} 減らしていれば、この月のどの7日間も${c.limitH}時間以内でした。超えた7日間に重なる日から、1日3時間以上は残す形で減らす案です。実際の勤怠記録は変わりません。表の「労働」欄にも目安を表示しています。</div></div>`;
+    }
 
     h+=`<div class="tbl-wrap"><table><thead><tr>
       <th>日付</th><th>種別</th><th>出勤</th><th>退勤</th><th>労働</th><th>休憩</th><th>必要休憩</th><th>休憩判定</th>
       <th>この日までの7日間合計</th><th>追加できる時間</th><th class="no-print">修正</th></tr></thead><tbody>`;
-    e.list.forEach(r=>{
+    e.view.forEach(r=>{
       const wd=r.date.getDay();
       const off=!r.worked;
       let st;
@@ -410,17 +473,18 @@ function render(){
       const mk=ykey(e.name,r.key);
       if(editKey===mk){ h+=editRowHTML(r,e.name,mk); return; }
       const manBadge=r.manual?`<span class="st c-miss" title="元：${esc((r.orig.kind||"記録なし")+" "+(r.orig.inT||"")+"-"+(r.orig.outT||"")+" 休憩"+(r.orig.brk||0)+"分")}">手修正</span> `:"";
-      h+=`<tr class="${off?"off":""} ${wd===0?"sun":wd===6?"sat":""}">
+      h+=`<tr class="${off?"off":""} ${wd===0?"sun":wd===6?"sat":""} ${r.sugCut?"sugrow":""}">
         <td>${md(r.date)}</td><td>${manBadge}${r.paid?'<span class="st c-warn">'+esc(r.kind)+'</span>':esc(r.kind||"")}</td><td>${esc(r.inT||"")}</td><td>${esc(r.outT||"")}</td>
-        <td>${r.paid?`<input class="pin yk" data-name="${esc(e.name)}" data-key="${r.key}" value="${esc(yukyu[ykey(e.name,r.key)]||"")}" placeholder="有給 時間" inputmode="decimal" style="width:80px">`:(r.work?fmtHM(r.work):"")}</td><td>${r.worked&&r.brk!=null?r.brk+"分":""}</td>
+        <td>${r.paid?`<input class="pin yk" data-name="${esc(e.name)}" data-key="${r.key}" value="${esc(yukyu[ykey(e.name,r.key)]||"")}" placeholder="有給 時間" inputmode="decimal" style="width:80px">`:(r.work?fmtHM(r.work):"")+(r.sugCut?`<span class="sugcell">目安 ${r.sugWork>0?fmtHM(r.sugWork):"休み"}</span>`:"")}</td><td>${r.worked&&r.brk!=null?r.brk+"分":""}</td>
         <td>${r.req?r.req+"分":""}</td><td>${st}</td>
-        <td><div class="bar"><i class="${r.winLv}" style="width:${pct}%"></i><b class="lim" style="left:${limPos}%"></b><span>${fmtHM(r.win)}${r.partial?" ※前月データなし":""}</span></div></td>
+        <td><div class="bar"><i class="${r.winLv}" style="width:${pct}%"></i><b class="lim" style="left:${limPos}%"></b><span>${fmtHM(r.win)}${r.win>LIM&&e.tgt?"　"+fmtHM(r.win-LIM)+"超過":""}${r.partial?" ※前月データなし":""}</span></div>${r.win>LIM&&e.tgt?`<span class="rng">${md(r.winFrom)}〜${md(r.date)}${r.win2!=null?"　目安どおりなら "+fmtHM(r.win2):""}</span>`:""}</td>
         <td>${fmtHM(r.room)}</td>
         <td class="no-print"><button class="btn mini" data-act="edit" data-k="${esc(mk)}">修正</button></td></tr>`;
     });
     h+=`</tbody></table></div></section>`;
   });
   $("out").innerHTML=h;
+  $("out").querySelectorAll(".mbtn").forEach(b=>b.onclick=()=>{ selMonth=b.dataset.m; try{localStorage.setItem("kinmu-month",selMonth);}catch(_){} render(); });
   const ed=$("out").querySelector("tr.editing");
   if(ed){ const kind=ed.querySelector(".m-kind"), sync=()=>ed.querySelectorAll(".m-time").forEach(i=>i.disabled=kind.value!=="勤務");
     kind.onchange=sync; sync(); }
