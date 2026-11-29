@@ -62,20 +62,8 @@
   .note{font-size:12px;color:var(--sub);line-height:1.7;margin-top:18px;background:#fff;border-radius:12px;padding:12px 14px;border:1px solid var(--line)}
   .empty{text-align:center;color:var(--sub);padding:30px 0}
   .tabs{display:flex;gap:6px;margin-bottom:14px}
-  .tab{flex:1;padding:12px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:15px;font-weight:700;cursor:pointer;color:var(--sub)}
-  .tab.on{background:#22201c;color:#fff;border-color:#22201c}
-  .tab small{display:block;font-weight:400;font-size:11px;opacity:.8;margin-top:2px}
-  .planbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
-  .planbar input[type=month],.planbar input[type=text]{padding:7px 8px;border:1px solid var(--line);border-radius:8px;font-size:14px}
-  .staff{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
-  .sbtn{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:13px;display:flex;gap:6px;align-items:center}
-  .sbtn.on{border-color:#22201c;box-shadow:0 0 0 2px #22201c inset;font-weight:700}
-  .dot{width:9px;height:9px;border-radius:50%;background:var(--ok)}
-  .dot.warn{background:var(--warn)} .dot.ng{background:var(--ng)} .dot.none,.dot.off{background:#ccc}
   td input.pin{width:92px;padding:5px 6px;border:1px solid #cfc9bd;border-radius:6px;font-size:14px;text-align:center;background:#fffdf5}
   td input.pin:focus{outline:2px solid var(--accent);background:#fff}
-  tr.nextm td{background:#f7f6f3}
-  .net{font-size:11px;color:var(--sub);display:block}
   .bad{color:var(--ng);font-weight:700}
   .btn.mini{padding:4px 9px;font-size:12px}
   tr.editing td{background:#fff8e6}
@@ -94,10 +82,6 @@
   <span class="tag">休憩の取り忘れ ／ どの7日間でも28時間以内か　すべて端末内で処理（オフライン）</span>
 </header>
 <main>
-  <div class="tabs no-print">
-    <button class="tab on" data-tab="plan">シフト予定チェック<small>組む前に予定時間で7日間計を確認</small></button>
-    <button class="tab" data-tab="actual">実績チェック<small>勤怠CSVで休憩と28時間を確認</small></button>
-  </div>
   <div class="drop" id="drop">
     <b>勤怠CSVをここにドロップ（またはタップして選択）</b>
     <small>複数ファイル・複数人OK。前月分も一緒に入れると月またぎの7日間もチェックできます</small>
@@ -110,45 +94,29 @@
     <label>労働 <input type="number" id="t1" value="6" step="0.5"> 時間超 → 休憩 <input type="number" id="b1" value="45"> 分</label>
     <label>労働 <input type="number" id="t2" value="8" step="0.5"> 時間超 → 休憩 <input type="number" id="b2" value="60"> 分</label>
     <span style="flex:1"></span>
+    <button class="btn" id="exportBk">控えを保存</button>
+    <button class="btn" id="importBkBtn">控えを読み込み</button>
+    <input type="file" id="importBk" accept=".json" hidden>
     <button class="btn" id="printBtn">印刷・PDF</button>
     <button class="btn" id="clearBtn">クリア</button>
   </div>
   <div class="files" id="files"></div>
   <details class="settings no-print" id="targetBox" style="display:block">
     <summary style="cursor:pointer;font-weight:700">スタッフチェック：28時間の対象者 <span id="targetSum" style="font-weight:400;color:var(--sub)"></span></summary>
-    <div style="margin:8px 0 4px;color:var(--sub)">外国人PAなど28時間ルールの対象者にチェックを入れてください。チェックを外したスタッフは休憩だけを確認します。新しく出てきたスタッフは、はじめは対象になっています。</div>
+    <div style="margin:8px 0 4px;color:var(--sub)">外国人PAなど28時間ルールの対象者にチェックを入れてください。チェックを外したスタッフは休憩だけを確認します。CSVに新しく出てきたスタッフは、はじめは対象になっています。</div>
     <div id="targetList" style="display:flex;flex-wrap:wrap;gap:6px 14px"></div>
   </details>
 
-  <div id="tabPlan">
-    <div class="planbar no-print">
-      <label>対象月 <input type="month" id="planMonth"></label>
-      <input type="text" id="newStaff" placeholder="スタッフ名を追加">
-      <button class="btn" id="addStaff">追加</button>
-      <span style="flex:1"></span>
-      <button class="btn" id="exportPlan">控えを保存（ファイル）</button>
-      <button class="btn" id="importPlanBtn">控えを読み込み</button>
-      <input type="file" id="importPlan" accept=".json" hidden>
-    </div>
-    <div class="staff" id="staffList"></div>
-    <div id="planOut"></div>
-  </div>
-  <div id="tabActual" hidden>
-    <div id="out"><div class="empty">CSVを読み込むと、ここに結果が表示されます</div></div>
-  </div>
+  <div id="out"><div class="empty">CSVを読み込むと、ここに結果が表示されます</div></div>
 
   <div class="note">
-    シフト予定チェックの使い方<br>
-    ・シフトを回収したら仮組みして、予定の欄に時間を入れます。「6」「5.5」のように実働時間で入れるか、「17-23」「17:00-23:30」のように時間帯で入れます（時間帯の場合、6時間を超えると45分、8時間45分を超えると60分の休憩を引いて計算します）。有給の予定は「有6」「有給5.5」のように頭に「有」を付けて入れると、有給として合計に入ります。<br>
-    ・各日から始まる7日間（1日〜7日、2日〜8日…）の予定合計が出るので、上限を超える行がなくなるまで調整してください。月末の行は翌月の初めまで入れて確認できます。<br>
-    ・勤怠CSVを読み込むと、同じ名前のスタッフの実績が並び、「見込み」には実績がある日は実績、まだの日は予定を足した合計が出ます。<br>
-    ・入力した予定はこのブラウザに自動で残ります。別の端末に移すときや念のための控えは「控えを保存（ファイル）」を使ってください。予定・有給時間・手修正・28時間の対象者をまとめて保存します。<br>
-    ・28時間ルールの対象者は「スタッフチェック」で選べます。対象外のスタッフは休憩だけを確認し、7日間の合計は灰色で参考表示します。<br><br>
     判定のしかた<br>
     ・休憩：CSVの「労働時間」（休憩を除いた実働）が6時間を超える日は45分以上、8時間を超える日は60分以上の休憩が必要として判定します（労働基準法34条）。上の設定で変更できます。<br>
     ・週28時間：曜日の区切りに関係なく、連続する7日間すべて（1〜7日、2〜8日、3〜9日…）の労働時間合計を計算し、上限を超えていないか確認します。留学生の資格外活動は「どの7日間をとっても28時間以内」が原則のためです。長期休業期間中は別の上限になるので、設定の数値を変えて使ってください。<br>
     ・追加できる時間：その日にあと何時間入れても、その日を含むどの7日間も上限を超えないかの目安です。シフトを組むときに使えます。<br>
     ・有給の日も7日間の合計に含めます。CSVで勤務種別が「有休」の日は、表の「労働」欄に有給の時間（例：6、5.5、5:30）を入れてください。入れるまでは「未入力」と表示します。入れた時間はこのブラウザに残ります。<br>
+    ・28時間ルールの対象者は「スタッフチェック」で選べます。対象外のスタッフは休憩だけを確認し、7日間の合計は灰色で参考表示します。<br>
+    ・入力した有給時間・手修正・対象者はこのブラウザに自動で残ります。別の端末に移すときや念のための控えは「控えを保存」を使ってください。<br>
     ・打刻漏れや打刻ミスは、各日の「修正」から出勤・退勤・休憩・労働時間、または有給・休みに直せます。直した日は「手修正」と表示され、CSVを読み込み直しても修正が優先されます。「CSVに戻す」で元に戻せます。<br>
     ・退勤や休憩終了の打刻がない日は「打刻漏れ」として表示し、直すまで合計には入れていません。<br>
     ・読み込んだ月の初めの数日は、前月分がないと7日間の合計が少なく見えます（表に「前月データなし」と出ます）。<br>
@@ -358,10 +326,11 @@ async function handleFiles(files){
       allRecs=allRecs.concat(recs); fileNames.push(f.name+"（"+recs.length+"行）");
     }catch(err){ alert(f.name+" を読み込めませんでした："+err.message); }
   }
-  render(); renderPlan();
+  render();
 }
 
 function render(){
+  renderTargets();
   $("files").textContent = fileNames.length ? "読み込み済み："+fileNames.join("、") : "";
   if(!allRecs.length){ $("out").innerHTML='<div class="empty">CSVを読み込むと、ここに結果が表示されます</div>'; return; }
   const c=cfg(), LIM=c.limitH*60;
@@ -444,7 +413,7 @@ function render(){
       const k=ykey(inp.dataset.name,inp.dataset.key), v=inp.value.trim();
       if(v) yukyu[k]=v; else delete yukyu[k];
       try{ localStorage.setItem(YKEY,JSON.stringify(yukyu)); }catch(_){}
-      const y=window.scrollY; render(); renderPlan(); window.scrollTo(0,y);
+      const y=window.scrollY; render(); window.scrollTo(0,y);
     });
     inp.addEventListener("keydown",e=>{ if(e.key==="Enter") inp.blur(); });
   });
@@ -487,228 +456,41 @@ document.addEventListener("click",ev=>{
     }
     manual[editKey]=o; saveManual(); editKey=null;
   }
-  render(); renderPlan(); window.scrollTo(0,y);
+  render(); window.scrollTo(0,y);
 });
 
-/* ===== シフト予定 ===== */
-const PKEY="kinmu-plan-v1";
-let plan={staff:{}}; // nameKey -> {name, d:{dateKey: raw}}
-try{ const s=localStorage.getItem(PKEY); if(s) plan=JSON.parse(s)||plan; }catch(_){}
-let curStaff=null;
-function savePlan(){ try{ localStorage.setItem(PKEY,JSON.stringify(plan)); }catch(_){} }
-function nkey(s){ return String(s||"").replace(/[\s　]/g,""); }
-function hankaku(s){ return String(s).replace(/[０-９：．－～]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[〜ー−]/g,"-").replace(/~/g,"-").trim(); }
-
-/* 予定入力 → 実働分数 */
-function parsePlan(raw){
-  let s=hankaku(raw||"");
-  if(!s) return {min:null};
-  if(/^有給?/.test(s)){ s=s.replace(/^有給?\s*/,""); const v=hoursToMin(s); return v==null?{min:null,err:true}:{min:v,paid:true}; }
-  let m=s.match(/^(\d{1,2})(?::(\d{2}))?\s*-\s*(\d{1,2})(?::(\d{2}))?$/);
-  if(m){
-    const a=(+m[1])*60+(+(m[2]||0)), b=(+m[3])*60+(+(m[4]||0));
-    const span=b>a?b-a:b+1440-a;
-    const brk= span>525?60 : span>360?45 : 0;
-    return {min:span-brk, brk, range:true};
-  }
-  m=s.match(/^(\d{1,2}):(\d{2})$/);
-  if(m) return {min:(+m[1])*60+(+m[2])};
-  if(/^\d+(\.\d+)?$/.test(s)) return {min:Math.round(parseFloat(s)*60)};
-  return {min:null, err:true};
-}
-
-/* 実績（CSV）を 名前→日付→分 に */
-function actualMap(){
-  const map=new Map();
-  for(const r of allRecs){
-    const k=nkey(r.name);
-    if(!map.has(k)) map.set(k,{name:r.name,d:new Map()});
-    const e=map.get(k), prev=e.d.get(r.key);
-    if(!prev||(r.worked&&!prev.worked)) e.d.set(r.key,r);
-  }
-  for(const e of map.values()) for(const [dk,r] of e.d) e.d.set(dk,applyManual(r,e.name));
-  return map;
-}
+/* ===== スタッフ（28時間の対象者） ===== */
 function staffKeys(){
-  const set=new Map();
-  for(const [k,v] of actualMap()) set.set(k,v.name);
-  for(const k in plan.staff) set.set(k,plan.staff[k].name);
-  return [...set.entries()].sort((a,b)=>a[1].localeCompare(b[1],"ja"));
+  const m=new Map();
+  for(const r of allRecs){ const k=String(r.name||"").replace(/[\s\u3000]/g,""); if(!m.has(k)) m.set(k,r.name); }
+  return [...m.entries()].sort((a,b)=>a[1].localeCompare(b[1],"ja"));
 }
-function monthDays(ym){
-  const [y,m]=ym.split("-").map(Number);
-  const days=[]; const first=new Date(y,m-1,1), last=new Date(y,m,0);
-  for(let d=new Date(first); d<=addDays(last,6); d=addDays(d,1)) days.push({date:new Date(d),key:dkey(d),next:d>last});
-  return days;
-}
-/* 1人分の月の計算 */
-function calcStaff(k, ym, act){
-  const days=monthDays(ym);
-  const p=(plan.staff[k]&&plan.staff[k].d)||{};
-  const a=act.get(k);
-  // 7日窓のため、さらに6日先まで
-  const ext=days.concat(Array.from({length:6},(_,i)=>{const d=addDays(days[days.length-1].date,i+1);return {date:d,key:dkey(d),next:true,pad:true};}));
-  ext.forEach(x=>{
-    const pp=parsePlan(p[x.key]); x.raw=p[x.key]||""; x.plan=pp.min; x.pinfo=pp;
-    const r=a&&a.d.get(x.key);
-    x.hasAct=!!r && !(r.missing&&r.missing.length);
-    x.paidAct = x.hasAct && r.paid;
-    x.act = x.hasAct ? (r.work||0)+(r.paid?(paidMin(r.name,x.key)||0):0) : null;
-    x.fc = x.hasAct ? x.act : (x.plan||0);
-  });
-  const LIM=cfg().limitH*60, WARN=cfg().warnH*60;
-  let mx={plan:0,fc:0,act:0}, anyAct=false;
-  days.forEach((x,i)=>{
-    const w=ext.slice(i,i+7);
-    x.to=w[6].date;
-    x.p7=w.reduce((s,y)=>s+(y.plan||0),0);
-    x.a7=w.some(y=>y.hasAct)?w.reduce((s,y)=>s+(y.act||0),0):null;
-    x.f7=w.reduce((s,y)=>s+y.fc,0);
-    if(x.hasAct) anyAct=true;
-    if(!x.next){ mx.plan=Math.max(mx.plan,x.p7); mx.fc=Math.max(mx.fc,x.f7); if(x.a7!=null) mx.act=Math.max(mx.act,x.a7); }
-  });
-  const lv=v=>v>LIM?"ng":(v>=WARN?"warn":"ok");
-  const top=anyAct?mx.fc:mx.plan;
-  const hasPlan=Object.keys(p).some(kk=>kk.startsWith(ym)&&p[kk]);
-  const tgt=isTarget(k);
-  return {days,ext,mx,anyAct,lv,LIM,WARN,tgt,status:!tgt?"off":(hasPlan||anyAct)?lv(top):"none"};
-}
-
 function renderTargets(){
   const list=staffKeys();
   const on=list.filter(([k])=>isTarget(k)).length;
-  $("targetSum").textContent = list.length ? `対象 ${on}人 ／ 全${list.length}人` : "（CSVを読み込むか、スタッフを追加すると表示されます）";
+  $("targetSum").textContent = list.length ? `対象 ${on}人 ／ 全${list.length}人` : "（CSVを読み込むと表示されます）";
   $("targetList").innerHTML=list.map(([k,n])=>`<label style="font-size:14px;cursor:pointer"><input type="checkbox" data-k="${esc(k)}" ${isTarget(k)?"checked":""} style="width:18px;height:18px;vertical-align:middle"> ${esc(n)}</label>`).join("");
   $("targetList").querySelectorAll("input").forEach(cb=>cb.onchange=()=>{
     if(cb.checked) delete target[cb.dataset.k]; else target[cb.dataset.k]=false;
-    saveTarget(); const y=window.scrollY; render(); renderPlan(); window.scrollTo(0,y);
+    saveTarget(); const y=window.scrollY; render(); window.scrollTo(0,y);
   });
-}
-function renderStaff(){
-  renderTargets();
-  const ym=$("planMonth").value, act=actualMap(), list=staffKeys();
-  if(curStaff&&!list.some(([k])=>k===curStaff)) curStaff=null;
-  if(!curStaff&&list.length) curStaff=list[0][0];
-  $("staffList").innerHTML = list.length ? list.map(([k,n])=>{
-    const c=calcStaff(k,ym,act);
-    return `<button class="sbtn ${k===curStaff?"on":""}" data-k="${esc(k)}"><span class="dot ${c.status}"></span>${esc(n)}</button>`;
-  }).join("") : `<span class="files">「スタッフ名を追加」から名前を入れるか、勤怠CSVを読み込んでください</span>`;
-  $("staffList").querySelectorAll(".sbtn").forEach(b=>b.onclick=()=>{curStaff=b.dataset.k;renderPlan();});
 }
 
-function renderPlan(){
-  renderStaff();
-  const ym=$("planMonth").value;
-  if(!curStaff){ $("planOut").innerHTML=""; return; }
-  const act=actualMap(), name=(plan.staff[curStaff]&&plan.staff[curStaff].name)||(act.get(curStaff)||{}).name||curStaff;
-  const c=calcStaff(curStaff,ym,act);
-  let h=`<section class="emp"><h2>${esc(name)}　${ym.replace("-","年")}月</h2>
-    <div class="sum" id="planKpi"></div>
-    <div class="tbl-wrap"><table><thead><tr>
-      <th>日付</th><th>予定（入力）</th><th>実績</th><th>7日間</th><th>予定の7日間計</th>${c.anyAct?"<th>実績の7日間計</th><th>見込み（実績＋予定）</th>":""}
-    </tr></thead><tbody>`;
-  c.days.forEach((x,i)=>{
-    const wd=x.date.getDay();
-    h+=`<tr class="${x.next?"nextm":""} ${wd===0?"sun":wd===6?"sat":""}">
-      <td>${md(x.date)}</td>
-      <td><input class="pin" data-key="${x.key}" data-i="${i}" value="${esc(x.raw)}" inputmode="decimal" placeholder="-"><span class="net" id="net${i}"></span></td>
-      <td id="act${i}"></td>
-      <td class="l" style="font-size:12px;color:var(--sub)">${x.next?"翌月分の入力":md(x.date)+"〜"+md(x.to)}</td>
-      <td id="p7${i}"></td>${c.anyAct?`<td id="a7${i}"></td><td id="f7${i}"></td>`:""}
-    </tr>`;
-  });
-  h+=`</tbody></table></div>
-    <div class="no-print" style="margin-top:10px;display:flex;gap:8px">
-      <button class="btn" id="clearStaffPlan">この月の予定を消す</button>
-      ${act.has(curStaff)?"":`<button class="btn" id="delStaff">このスタッフを削除</button>`}
-    </div></section>`;
-  h+=renderPlanOverview(ym,act);
-  $("planOut").innerHTML=h;
-  const ins=[...$("planOut").querySelectorAll("input.pin")];
-  ins.forEach((inp,idx)=>{
-    inp.addEventListener("input",()=>{
-      if(!plan.staff[curStaff]) plan.staff[curStaff]={name,d:{}};
-      const v=inp.value.trim();
-      if(v) plan.staff[curStaff].d[inp.dataset.key]=v; else delete plan.staff[curStaff].d[inp.dataset.key];
-      savePlan(); recalcPlan();
-    });
-    inp.addEventListener("keydown",e=>{
-      if(e.key==="Enter"||e.key==="ArrowDown"){e.preventDefault();(ins[idx+1]||inp).focus();(ins[idx+1]||inp).select();}
-      if(e.key==="ArrowUp"){e.preventDefault();(ins[idx-1]||inp).focus();(ins[idx-1]||inp).select();}
-    });
-  });
-  const cs=$("clearStaffPlan");
-  if(cs) cs.onclick=()=>{ if(!confirm(name+" の "+ym+" の予定を消しますか？")) return;
-    const d=(plan.staff[curStaff]||{}).d||{}; Object.keys(d).forEach(k=>{if(k.startsWith(ym)) delete d[k];}); savePlan(); renderPlan(); };
-  const ds=$("delStaff");
-  if(ds) ds.onclick=()=>{ if(!confirm(name+" を削除しますか？（入力した予定も消えます）")) return; delete plan.staff[curStaff]; curStaff=null; savePlan(); renderPlan(); };
-  recalcPlan();
-}
-
-function barHTML(v,LIM,WARN,off){
-  const lv=off?"off":(v>LIM?"ng":(v>=WARN?"warn":"ok")), pct=Math.min(100,v/(LIM*1.15)*100);
-  return `<div class="bar"><i class="${lv}" style="width:${pct}%"></i><b class="lim" style="left:${100/1.15}%"></b><span>${fmtHM(v)}${v>LIM&&!off?"　"+fmtHM(v-LIM)+"超過":""}</span></div>`;
-}
-function recalcPlan(){
-  const ym=$("planMonth").value, act=actualMap();
-  const c=calcStaff(curStaff,ym,act);
-  c.days.forEach((x,i)=>{
-    const net=$("net"+i);
-    if(net) net.innerHTML = x.pinfo.err?'<span class="bad">入力を確認</span>' : (x.pinfo.paid?`有給 ${fmtHM(x.plan)}`:x.pinfo.range?`実働 ${fmtHM(x.plan)}（休憩${x.pinfo.brk}分）`:"");
-    const a=$("act"+i); if(a) a.textContent = x.hasAct ? (x.paidAct?"有給 "+fmtHM(x.act):(x.act?fmtHM(x.act):"休")) : "";
-    if(x.next){ ["p7","a7","f7"].forEach(id=>{const el=$(id+i); if(el) el.innerHTML="";}); return; }
-    $("p7"+i).innerHTML=barHTML(x.p7,c.LIM,c.WARN,!c.tgt);
-    if(c.anyAct){ $("a7"+i).innerHTML=x.a7==null?"":fmtHM(x.a7); $("f7"+i).innerHTML=barHTML(x.f7,c.LIM,c.WARN,!c.tgt); }
-  });
-  const ngP=c.days.filter(x=>!x.next&&x.p7>c.LIM).length, ngF=c.days.filter(x=>!x.next&&x.f7>c.LIM).length;
-  const k=(cls,l,v,s)=>`<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${s?`<div class="l">${s}</div>`:""}</div>`;
-  const lv=v=>v>c.LIM?"ng":(v>=c.WARN?"warn":"ok");
-  let kp=k(lv(c.mx.plan),"予定の最大7日間計",fmtHM(c.mx.plan), ngP?`上限超え ${ngP}通り`:"上限以内");
-  if(c.anyAct) kp+=k(lv(c.mx.fc),"見込みの最大7日間計",fmtHM(c.mx.fc), ngF?`上限超え ${ngF}通り`:"上限以内");
-  const tot=c.days.filter(x=>!x.next).reduce((s,x)=>s+(x.plan||0),0);
-  kp+=k("","この月の予定合計",fmtHM(tot),"");
-  $("planKpi").innerHTML=kp;
-  renderStaff();
-  const ov=$("planOverview"); if(ov) ov.outerHTML=renderPlanOverview(ym,act);
-}
-function renderPlanOverview(ym,act){
-  const list=staffKeys(); if(!list.length) return "";
-  let h=`<section class="emp" id="planOverview"><h2>全員の一覧</h2><div class="tbl-wrap"><table style="min-width:0"><thead><tr><th>スタッフ</th><th>予定の最大7日間計</th><th>見込みの最大7日間計</th><th>判定</th></tr></thead><tbody>`;
-  list.forEach(([k,n])=>{
-    const c=calcStaff(k,ym,act);
-    const lab={ng:'<span class="st c-ng">上限超え</span>',warn:'<span class="st c-warn">注意</span>',ok:'<span class="st c-ok">OK</span>',none:'<span class="files">予定なし</span>',off:'<span class="files">28h対象外</span>'}[c.status];
-    h+=`<tr><td class="l">${esc(n)}</td><td>${fmtHM(c.mx.plan)}</td><td>${c.anyAct?fmtHM(c.mx.fc):"-"}</td><td>${lab}</td></tr>`;
-  });
-  return h+`</tbody></table></div></section>`;
-}
-
-(function initPlan(){
-  const now=new Date(), nx=new Date(now.getFullYear(),now.getMonth()+1,1);
-  $("planMonth").value = nx.getFullYear()+"-"+String(nx.getMonth()+1).padStart(2,"0"); // 既定は来月（シフト作成用）
-  $("planMonth").onchange=renderPlan;
-  const add=()=>{ const n=$("newStaff").value.trim(); if(!n) return; const k=nkey(n);
-    if(!plan.staff[k]) plan.staff[k]={name:n,d:{}}; curStaff=k; $("newStaff").value=""; savePlan(); renderPlan(); };
-  $("addStaff").onclick=add; $("newStaff").addEventListener("keydown",e=>{if(e.key==="Enter")add();});
-  $("exportPlan").onclick=()=>{
-    const blob=new Blob([JSON.stringify({...plan,yukyu,manual,target},null,1)],{type:"application/json"});
-    const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="shift-yotei-"+dkey(new Date())+".json"; a.click();
-  };
-  $("importPlanBtn").onclick=()=>$("importPlan").click();
-  $("importPlan").onchange=async e=>{
-    const f=e.target.files[0]; if(!f) return;
-    try{ const d=JSON.parse(await f.text()); if(!d.staff) throw 0;
-      for(const k in d.staff){ if(!plan.staff[k]) plan.staff[k]={name:d.staff[k].name,d:{}}; Object.assign(plan.staff[k].d,d.staff[k].d||{}); }
-      if(d.yukyu){ Object.assign(yukyu,d.yukyu); try{ localStorage.setItem(YKEY,JSON.stringify(yukyu)); }catch(_){} }
-      if(d.manual){ Object.assign(manual,d.manual); saveManual(); }
-      if(d.target){ Object.assign(target,d.target); saveTarget(); }
-      savePlan(); render(); renderPlan(); }catch(_){ alert("予定ファイルを読み込めませんでした"); }
-    e.target.value="";
-  };
-  document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
-    document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x===t));
-    $("tabPlan").hidden=t.dataset.tab!=="plan"; $("tabActual").hidden=t.dataset.tab!=="actual";
-  });
-})();
+/* ===== 控え（有給時間・手修正・対象者） ===== */
+$("exportBk").onclick=()=>{
+  const blob=new Blob([JSON.stringify({yukyu,manual,target},null,1)],{type:"application/json"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="kinmu-check-"+dkey(new Date())+".json"; a.click();
+};
+$("importBkBtn").onclick=()=>$("importBk").click();
+$("importBk").onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{ const d=JSON.parse(await f.text());
+    if(d.yukyu){ Object.assign(yukyu,d.yukyu); try{ localStorage.setItem(YKEY,JSON.stringify(yukyu)); }catch(_){} }
+    if(d.manual){ Object.assign(manual,d.manual); saveManual(); }
+    if(d.target){ Object.assign(target,d.target); saveTarget(); }
+    render(); }catch(_){ alert("控えファイルを読み込めませんでした"); }
+  e.target.value="";
+};
 
 const drop=$("drop"), fi=$("file");
 drop.onclick=()=>fi.click();
@@ -720,9 +502,8 @@ document.addEventListener("dragover",e=>e.preventDefault());
 document.addEventListener("drop",e=>e.preventDefault());
 ["limitH","warnH","t1","b1","t2","b2"].forEach(id=>$(id).addEventListener("input",render));
 $("printBtn").onclick=()=>window.print();
-$("clearBtn").onclick=()=>{ allRecs=[]; fileNames=[]; render(); renderPlan(); };
-["limitH","warnH"].forEach(id=>$(id).addEventListener("input",()=>renderPlan()));
-renderPlan();
+$("clearBtn").onclick=()=>{ allRecs=[]; fileNames=[]; render(); };
+render();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
