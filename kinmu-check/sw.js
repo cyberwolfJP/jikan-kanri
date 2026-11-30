@@ -1,5 +1,5 @@
 // オフライン用キャッシュ。ネットにつながるときは常に最新を取りにいき、つながらないときだけ保存分を使う
-const VERSION = 'kinmu-check-v16';
+const VERSION = 'kinmu-check-v17';
 const FILES = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', e => {

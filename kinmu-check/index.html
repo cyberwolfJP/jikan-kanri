@@ -89,6 +89,10 @@
   .sugcell{display:block;font-size:11px;color:var(--ng);font-weight:700}
   tr.sugrow td{background:#fff3f3}
   tr.addrow td{background:#eef8f1}
+  .dplus{color:#c25b00;font-weight:700} .dminus{color:#1e5bb8;font-weight:700} .dzero{color:var(--sub);font-weight:700}
+  .dcell{display:block;font-size:11px;color:var(--sub);margin-top:2px}
+  .dbadge{display:inline-block;padding:0 6px;border-radius:5px;font-size:11px}
+  .dbadge.dplus{background:#fff0e0} .dbadge.dminus{background:#e6efff} .dbadge.dzero{background:#eee}
   .rng{display:block;font-size:11px;color:var(--ng);margin-top:2px}
   tr.editing td{background:#fff8e6}
   tr.editing input,tr.editing select{padding:4px 5px;border:1px solid #cfc9bd;border-radius:6px;font-size:13px}
@@ -145,7 +149,7 @@
     ・読み込んだCSV、入力した有給時間・手修正・対象者はこのブラウザに自動で残り、画面を更新しても消えません。同じ名前のCSVを読み込むと新しい方に置き換わります。読み込んだCSVを消すときは「クリア」を押してください。別の端末に移すときや念のための控えは「控えを保存」を使ってください。<br>
     ・前月などのCSVも一緒に入れたときは「確認月」で確認する月を選びます。前月のデータは月初の7日間（前月末をまたぐ分）の合計にだけ使い、警告・振り替え・減らす提案は確認月の中の日だけで出します。<br>
     ・28時間を超えた月には「こう振り替えていれば問題ありませんでした（目安）」として、はみ出た時間をどの日からどの日へ何時間移せば上限以内に収まったかを表示します。減らす日も移す先も表示している月の中だけで選び、前月の日は動かしません。移す先は近い日から、1日8時間まで・どの7日間も上限を超えない範囲で選びます。振り替えずに減らす場合の目安も開いて見られます。次のシフトづくりの参考にしてください。実際の勤怠記録は変わりません。<br>
-    ・打刻漏れや打刻ミスは、各日の「修正」から出勤・退勤・休憩・労働時間、または有給・休みに直せます。直した日は「手修正」と表示され、CSVを読み込み直しても修正が優先されます。「CSVに戻す」で元に戻せます。<br>
+    ・打刻漏れや打刻ミスは、各日の「修正」から出勤・退勤・休憩・労働時間、または有給・休みに直せます。直した日は「手修正」と表示され、修正前と比べた増減（増えたら橙の＋、減ったら青の−）と修正前の時間、7日間合計の修正前の値も表示します。CSVを読み込み直しても修正が優先されます。「CSVに戻す」で元に戻せます。<br>
     ・退勤や休憩終了の打刻がない日は「打刻漏れ」として表示し、直すまで合計には入れていません。<br>
     ・読み込んだ月の初めの数日は、前月分がないと7日間の合計が少なく見えます（表に「前月データなし」と出ます）。<br>
     ・最終判断は勤怠システムの確定値と社内ルールでご確認ください。
@@ -187,6 +191,8 @@ function fmtHM(min){
   const s=min<0?"-":""; min=Math.abs(Math.round(min));
   return s+Math.floor(min/60)+":"+String(min%60).padStart(2,"0");
 }
+function fmtDiff(m){ return (m>0?"+":m<0?"−":"±")+fmtHM(Math.abs(m)); }
+function diffCls(m){ return m>0?"dplus":m<0?"dminus":"dzero"; }
 function fmtH(min){ return (Math.round(min/6)/10).toFixed(1)+"h"; }
 function dkey(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function addDays(d,n){ const x=new Date(d); x.setDate(x.getDate()+n); return x; }
@@ -259,6 +265,13 @@ function analyze(recs, cfg, ym){
     list.forEach(r=>{ r.paidMin=null; r.paidMissing=false;
       if(r.paid){ const pm=paidMin(e.name,r.key); r.paidMin=pm; r.paidMissing=pm==null; } });
     const W=list.map(r=>(r.work||0)+(r.paidMin||0));
+    // 手修正の前後の差（修正前は打刻漏れなら0として数える）
+    const Worig=list.map((r,i)=>{
+      if(!r.manual) return W[i];
+      const o=r.orig, om=(o.work||0)+(o.paid?(paidMin(e.name,r.key)||0):0);
+      r.origMin=om; r.diff=W[i]-om; r.origMiss=!!(o.missing&&o.missing.length); r.origPaid=!!o.paid; r.origOff=!o.worked&&!o.paid;
+      return om;
+    });
     const tgt=isTarget(e.name);
     for(const r of list){
       r.req=0;
@@ -270,9 +283,9 @@ function analyze(recs, cfg, ym){
       r.short = r.brkNG ? r.req-r.brk : 0;
     }
     const winSums=w=>w.map((_,i)=>{ let s=0; for(let j=Math.max(0,i-6);j<=i;j++) s+=w[j]; return s; });
-    const sums=winSums(W);
+    const sums=winSums(W), sumsOrig=winSums(Worig);
     list.forEach((r,i)=>{
-      r.win=sums[i]; r.winFrom=list[Math.max(0,i-6)].date; r.partial=i<6;
+      r.win=sums[i]; r.winOrig=sumsOrig[i]; r.winFrom=list[Math.max(0,i-6)].date; r.partial=i<6;
       r.winLv = !tgt?"off":(r.win>LIM?"ng":(r.win>=WARN?"warn":"ok"));
     });
     list.forEach((r,i)=>{
@@ -345,9 +358,10 @@ function analyze(recs, cfg, ym){
     view.forEach(r=>{ if(r.win>maxWin.sum) maxWin={sum:r.win,from:r.winFrom,to:r.date,partial:r.partial}; });
     const brkNG=view.filter(r=>r.brkNG), miss=view.filter(r=>r.missing&&r.missing.length), paidMiss=tgt?view.filter(r=>r.paidMissing):[];
     const overWins=tgt?view.filter(r=>r.win>LIM):[], warnWins=tgt?view.filter(r=>r.win>=WARN&&r.win<=LIM):[];
+    const manDays=view.filter(r=>r.manual), manDiff=manDays.reduce((a,r)=>a+(r.diff||0),0);
     const total=view.reduce((a,r)=>a+(r.work||0)+(r.paidMin||0),0), workDays=view.filter(r=>r.work>0).length;
     const lv = (brkNG.length||overWins.length)?"ng":((warnWins.length||miss.length||paidMiss.length)?"warn":"ok");
-    out.push({...e,stillOver,tgt,list,view,sug,moves,brkNG,miss,paidMiss,overWins,warnWins,maxWin,total,workDays,lv});
+    out.push({...e,manDays,manDiff,stillOver,tgt,list,view,sug,moves,brkNG,miss,paidMiss,overWins,warnWins,maxWin,total,workDays,lv});
   }
   return out.sort((a,b)=>({ng:0,warn:1,ok:2}[a.lv]-{ng:0,warn:1,ok:2}[b.lv])||a.name.localeCompare(b.name,"ja"));
 }
@@ -468,8 +482,7 @@ function render(){
     else if(e.warnWins.length) chips.push(`<span class="chip c-warn">${c.limitH}h間近</span>`);
     else chips.push(`<span class="chip c-ok">${c.limitH}h以内</span>`);
     if(e.miss.length) chips.push(`<span class="chip c-miss">打刻漏れ ${e.miss.length}日</span>`);
-    const nMan=e.view.filter(r=>r.manual).length;
-    if(nMan) chips.push(`<span class="chip c-miss">手修正 ${nMan}日</span>`);
+    if(e.manDays.length) chips.push(`<span class="chip c-miss">手修正 ${e.manDays.length}日 <span class="${diffCls(e.manDiff)}">${fmtDiff(e.manDiff)}</span></span>`);
     if(e.paidMiss.length) chips.push(`<span class="chip c-warn">有給時間 未入力 ${e.paidMiss.length}日</span>`);
     const k=nk(e.name), done=!!checked[k+"|"+selMonth];
     h+=`<div class="ov ${e.lv} ${done?"done":""} ${openEmp===k?"open":""}" data-open="${esc(k)}">
@@ -491,7 +504,8 @@ function render(){
         <div class="kpi ${mwLv}"><div class="l">いちばん多い7日間${e.tgt?"":"（28h対象外）"}</div><div class="v">${fmtHM(mw.sum)}</div><div class="l">${md(mw.from)}〜${md(mw.to)}${mw.partial?"（前月データなし）":""}</div></div>
         <div class="kpi ${e.brkNG.length?"ng":"ok"}"><div class="l">休憩不足の日</div><div class="v">${e.brkNG.length}日</div></div>
         <div class="kpi ${e.miss.length?"warn":"ok"}"><div class="l">打刻漏れ</div><div class="v">${e.miss.length}日</div></div>
-        <div class="kpi"><div class="l">この月の労働時間 / 出勤日数</div><div class="v">${fmtHM(e.total)}</div><div class="l">${e.workDays}日</div></div>
+        <div class="kpi"><div class="l">この月の労働時間 / 出勤日数</div><div class="v">${fmtHM(e.total)}</div><div class="l">${e.workDays}日${e.manDays.length?`　修正前 ${fmtHM(e.total-e.manDiff)}`:""}</div></div>
+        ${e.manDays.length?`<div class="kpi"><div class="l">手修正による増減（${e.manDays.length}日）</div><div class="v ${diffCls(e.manDiff)}">${fmtDiff(e.manDiff)}</div><div class="l">${e.manDays.map(r=>`${r.date.getDate()}日 <span class="${diffCls(r.diff)}">${fmtDiff(r.diff)}</span>`).join("　")}</div></div>`:""}
       </div>`;
     const al=[];
     e.brkNG.forEach(r=>al.push(`<li style="background:var(--ng-bg)">${md(r.date)}　労働 ${fmtHM(r.work)} に対して休憩 ${r.brk}分（必要 ${r.req}分、${r.short}分不足）</li>`));
@@ -546,9 +560,9 @@ function render(){
       const manBadge=r.manual?`<span class="st c-miss" title="元：${esc((r.orig.kind||"記録なし")+" "+(r.orig.inT||"")+"-"+(r.orig.outT||"")+" 休憩"+(r.orig.brk||0)+"分")}">手修正</span> `:"";
       h+=`<tr class="${off?"off":""} ${wd===0?"sun":wd===6?"sat":""} ${r.sugCut?"sugrow":""} ${r.addIn?"addrow":""}">
         <td>${md(r.date)}</td><td>${manBadge}${r.paid?'<span class="st c-warn">'+esc(r.kind)+'</span>':esc(r.kind||"")}</td><td>${esc(r.inT||"")}</td><td>${esc(r.outT||"")}</td>
-        <td>${r.paid?`<input class="pin yk" data-name="${esc(e.name)}" data-key="${r.key}" value="${esc(yukyu[ykey(e.name,r.key)]||"")}" placeholder="有給 時間" inputmode="decimal" style="width:80px">`:(r.work?fmtHM(r.work):"")+(r.sugCut?`<span class="sugcell">目安 ${r.sugWork>0?fmtHM(r.sugWork):"休み"}（−${fmtHM(r.sugCut)}）</span>`:"")+(r.addIn?`<span class="sugcell" style="color:var(--ok)">目安 ${fmtHM(r.addWork)}（+${fmtHM(r.addIn)}）</span>`:"")}</td><td>${r.worked&&r.brk!=null?r.brk+"分":""}</td>
+        <td>${r.paid?`<input class="pin yk" data-name="${esc(e.name)}" data-key="${r.key}" value="${esc(yukyu[ykey(e.name,r.key)]||"")}" placeholder="有給 時間" inputmode="decimal" style="width:80px">`:(r.work?fmtHM(r.work):"")+(r.manual?`<span class="dcell"><span class="dbadge ${diffCls(r.diff)}">${fmtDiff(r.diff)}</span> 修正前 ${r.origMiss?"打刻漏れ":r.origPaid?"有給 "+fmtHM(r.origMin):r.origOff?"休み":fmtHM(r.origMin)}</span>`:"")+(r.sugCut?`<span class="sugcell">目安 ${r.sugWork>0?fmtHM(r.sugWork):"休み"}（−${fmtHM(r.sugCut)}）</span>`:"")+(r.addIn?`<span class="sugcell" style="color:var(--ok)">目安 ${fmtHM(r.addWork)}（+${fmtHM(r.addIn)}）</span>`:"")}</td><td>${r.worked&&r.brk!=null?r.brk+"分":""}</td>
         <td>${r.req?r.req+"分":""}</td><td>${st}</td>
-        <td><div class="bar"><i class="${r.winLv}" style="width:${pct}%"></i><b class="lim" style="left:${limPos}%"></b><span>${fmtHM(r.win)}${r.win>LIM&&e.tgt?"　"+fmtHM(r.win-LIM)+"超過":""}${r.partial?" ※前月データなし":""}</span></div>${r.win>LIM&&e.tgt?`<span class="rng">${md(r.winFrom)}〜${md(r.date)}${r.win2!=null?"　目安どおりなら "+fmtHM(r.win2):""}</span>`:""}</td>
+        <td><div class="bar"><i class="${r.winLv}" style="width:${pct}%"></i><b class="lim" style="left:${limPos}%"></b><span>${fmtHM(r.win)}${r.win>LIM&&e.tgt?"　"+fmtHM(r.win-LIM)+"超過":""}${r.partial?" ※前月データなし":""}</span></div>${r.win!==r.winOrig?`<span class="rng" style="color:var(--sub)">修正前 ${fmtHM(r.winOrig)}（<span class="${diffCls(r.win-r.winOrig)}">${fmtDiff(r.win-r.winOrig)}</span>）</span>`:""}${r.win>LIM&&e.tgt?`<span class="rng">${md(r.winFrom)}〜${md(r.date)}${r.win2!=null?"　目安どおりなら "+fmtHM(r.win2):""}</span>`:""}</td>
         <td>${fmtHM(r.room)}</td>
         <td class="no-print"><button class="btn mini" data-act="edit" data-k="${esc(mk)}">修正</button></td></tr>`;
     });
