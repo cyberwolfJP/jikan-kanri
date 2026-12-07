@@ -184,7 +184,7 @@ input.wide{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius
       <h2>日ごとの過不足と調整<small>人時（人数×時間）</small><span class="r legend" style="margin:0"><span><i style="background:#43a047"></i>余剰</span><span><i style="background:#ef5350"></i>不足</span><span><i style="background:#1e64c8"></i>ヘルプで解消</span></span></h2>
       <div class="daybars" id="daybars"></div>
     </div>
-    <div class="card" style="margin-bottom:14px"><h2>エリアマップ<small id="mapDay"></small><span class="r chips" style="margin:0"><span class="chip" data-mp="all">エリア全体</span><span class="chip" data-mp="center">都心</span><span class="chip" data-mp="shinjuku">新宿駅周辺</span><span class="chip" data-mp="kanagawa">神奈川</span></span></h2>
+    <div class="card" style="margin-bottom:14px"><h2>エリアマップ<small id="mapDay"></small><span class="r chips" style="margin:0" id="mpChips"></span></h2>
       <div class="mapwrap"><div class="mapbox"><svg id="map" viewBox="0 0 900 560"></svg><div class="mapzoom"><button id="zIn">＋</button><button id="zOut">−</button></div></div><div class="mapside" id="mapSide"></div></div></div>
     <div class="card"><h2>店舗 × 曜日<small>調整後に残る不足（−）と余剰（＋）・人時</small></h2><table class="heat" id="storeHeat"></table>
       <div class="legend"><span><i style="background:#ef5350"></i>まだ不足</span><span><i style="background:#43a047"></i>まだ余剰あり</span><span><i style="background:#eef0ec"></i>回答なし・ちょうど</span></div></div>
@@ -303,7 +303,7 @@ input.wide{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius
 'use strict';
 var DEF_STORES=[];
 var DEF_TRAVEL={};
-var DEF_POS=['たこ焼き','トッピング','テイクアウト','逸品','揚げ物','鉄板','ドリンク','ホール（会計含む）','ホール（会計除く）','その他'];
+var DEF_POS=[];
 var WDN=['日','月','火','水','木','金','土'];
 var KEY='help-center-form-v1';
 var T0=9,T1=26;
@@ -313,7 +313,7 @@ var S=load();
 function load(){
   var s=null;try{s=JSON.parse(localStorage.getItem(KEY));}catch(e){}
   if(!s||!s.stores)s={stores:JSON.parse(JSON.stringify(DEF_STORES)),travel:flatTravel(DEF_TRAVEL),rules:{max:60,min:2,pri:'near'},pos:DEF_POS.slice(),entries:[],plans:{},week:null};
-  ['entries'].forEach(function(k){if(!s[k])s[k]=[];});if(!s.plans)s.plans={};if(!s.pos||s.pos.join()==='焼き場,キッチン,ホール,ドリンク,仕込み,責任者,どれでも')s.pos=DEF_POS.slice();
+  ['entries'].forEach(function(k){if(!s[k])s[k]=[];});if(!s.plans)s.plans={};if(!s.pos||(s.pos.indexOf('どれでも')>=0&&DEF_POS.length))s.pos=DEF_POS.slice();
   return s;
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast('この端末に保存できませんでした',1);}}
@@ -684,36 +684,8 @@ function heat(v,k){var t=Math.min(1,Math.abs(v)/8);var a=k==='g'?[67,160,71]:[22
  * エリアマップ（簡易地図：海岸線・川・主な路線・縮尺・距離）
  * ========================================================= */
 var MV={lat:35.608,lng:139.71,z:1,sel:null},lastSt=null,MW=900,MH=560,MK=0.8133,MS=982;
-var GEO={
- st:{'東京':[35.681,139.767],'有楽町':[35.675,139.763],'新橋':[35.666,139.758],'浜松町':[35.655,139.757],'田町':[35.646,139.747],'品川':[35.628,139.739],'大崎':[35.620,139.728],'五反田':[35.626,139.724],'目黒':[35.634,139.716],'恵比寿':[35.647,139.710],'渋谷':[35.658,139.702],'原宿':[35.670,139.703],'代々木':[35.683,139.702],'新宿':[35.690,139.700],'新大久保':[35.701,139.700],'高田馬場':[35.713,139.704],'目白':[35.721,139.706],'池袋':[35.729,139.711],'大塚':[35.731,139.729],'巣鴨':[35.733,139.739],'駒込':[35.736,139.747],'田端':[35.738,139.761],'西日暮里':[35.732,139.767],'日暮里':[35.728,139.771],'鶯谷':[35.721,139.778],'上野':[35.714,139.777],'御徒町':[35.707,139.775],'秋葉原':[35.698,139.773],'神田':[35.692,139.771],
-  '川崎':[35.531,139.697],'横浜':[35.466,139.622],'戸塚':[35.401,139.534],'大船':[35.354,139.531],'藤沢':[35.339,139.487],'茅ヶ崎':[35.330,139.407],
-  '新横浜':[35.507,139.617],'東神奈川':[35.478,139.632],'長津田':[35.531,139.495],'町田':[35.542,139.445],
-  '相模大野':[35.532,139.438],'中央林間':[35.508,139.444],'大和':[35.470,139.461],'湘南台':[35.396,139.467],'二俣川':[35.464,139.532],'海老名':[35.452,139.391],
-  '二子玉川':[35.611,139.627],'溝の口':[35.600,139.611],'中目黒':[35.644,139.699],'自由が丘':[35.607,139.669],'武蔵小杉':[35.576,139.659],'菊名':[35.510,139.630],
-  '御茶ノ水':[35.700,139.765],'四ツ谷':[35.686,139.730],'中野':[35.706,139.666],'吉祥寺':[35.703,139.580],'三鷹':[35.703,139.561],
-  '北千住':[35.749,139.805],'松戸':[35.784,139.900],'柏':[35.862,139.971],'我孫子':[35.873,140.011],'舞浜':[35.636,139.884],'船橋':[35.702,139.985],'錦糸町':[35.697,139.814]},
- big:['東京','新宿','渋谷','品川','池袋','上野','横浜','新横浜','川崎','大船','藤沢','柏','町田','吉祥寺','北千住','松戸','海老名','船橋'],
- rails:[
-  {n:'JR山手線',c:'#7cbf3b',w:3.2,p:['東京','有楽町','新橋','浜松町','田町','品川','大崎','五反田','目黒','恵比寿','渋谷','原宿','代々木','新宿','新大久保','高田馬場','目白','池袋','大塚','巣鴨','駒込','田端','西日暮里','日暮里','鶯谷','上野','御徒町','秋葉原','神田','東京'],l:'目黒'},
-  {n:'JR東海道線',c:'#f68b1e',w:3,p:['東京','新橋','品川','川崎','横浜','戸塚','大船','藤沢','茅ヶ崎',[35.30,139.25]],l:'戸塚'},
-  {n:'東海道新幹線',c:'#1a4f9c',w:2.4,d:'7 4',p:['東京','品川','新横浜',[35.43,139.40],[35.33,139.22]],l:'新横浜'},
-  {n:'JR横浜線',c:'#9ac43c',w:2.2,p:['東神奈川','菊名','新横浜','長津田','町田',[35.60,139.36]],l:'長津田'},
-  {n:'JR中央線',c:'#f15a22',w:3,p:['東京','神田','御茶ノ水','四ツ谷','新宿','中野','吉祥寺','三鷹',[35.69,139.30]],l:'中野'},
-  {n:'JR常磐線',c:'#00a7db',w:3,p:['上野','日暮里','北千住','松戸','柏','我孫子',[35.90,140.10]],l:'松戸'},
-  {n:'JR総武線',c:'#ffd400',w:2.4,p:['御茶ノ水','秋葉原','錦糸町',[35.735,139.88],'船橋',[35.65,140.08]],l:'錦糸町'},
-  {n:'小田急江ノ島線',c:'#2288cc',w:2.4,p:['相模大野','中央林間','大和','湘南台','藤沢'],l:'湘南台'},
-  {n:'小田急小田原線',c:'#2288cc',w:2.4,p:['新宿',[35.668,139.65],[35.62,139.55],'町田','相模大野',[35.49,139.36]],l:null},
-  {n:'相鉄線',c:'#23418e',w:2.4,p:['横浜','二俣川','大和','海老名'],l:'二俣川'},
-  {n:'東急田園都市線',c:'#20a288',w:2.4,p:['渋谷',[35.633,139.668],'二子玉川','溝の口','長津田','中央林間'],l:'溝の口'},
-  {n:'東急東横線',c:'#da0442',w:2.4,p:['渋谷','中目黒','自由が丘','武蔵小杉','菊名','横浜'],l:'武蔵小杉'}],
- sea:[[35.70,140.30],[35.69,139.98],[35.645,140.03],[35.64,139.90],[35.64,139.86],[35.625,139.83],[35.648,139.795],[35.640,139.765],[35.620,139.752],[35.590,139.752],[35.552,139.782],[35.520,139.785],[35.485,139.735],[35.490,139.690],[35.455,139.640],[35.420,139.670],[35.400,139.625],[35.340,139.635],[35.280,139.670],[35.250,139.740],[35.10,139.74],[35.10,140.30]],
- sagami:[[35.10,139.62],[35.27,139.58],[35.290,139.570],[35.307,139.548],[35.305,139.490],[35.320,139.440],[35.322,139.400],[35.31,139.30],[35.10,139.10]],
- rivers:[{n:'多摩川',p:[[35.66,139.30],[35.65,139.42],[35.625,139.55],[35.605,139.635],[35.575,139.670],[35.535,139.720],[35.540,139.775]]},
-  {n:'荒川',p:[[35.86,139.62],[35.80,139.71],[35.76,139.79],[35.73,139.83],[35.68,139.85],[35.640,139.852]]},
-  {n:'江戸川',p:[[35.95,139.87],[35.80,139.905],[35.74,139.89],[35.67,139.905],[35.638,139.885]]},
-  {n:'隅田川',p:[[35.76,139.79],[35.74,139.80],[35.71,139.80],[35.68,139.788],[35.655,139.778]]},
-  {n:'相模川',p:[[35.60,139.33],[35.45,139.37],[35.33,139.385],[35.322,139.37]]}]
-};
+var GEO=null;
+if(S.geo)GEO=S.geo;
 function proj(lat,lng){return [MW/2+(lng-MV.lng)*MK*MS*MV.z, MH/2-(lat-MV.lat)*MS*MV.z];}
 function unproj(x,y){return [MV.lat-(y-MH/2)/(MS*MV.z), MV.lng+(x-MW/2)/(MK*MS*MV.z)];}
 function llOf(v){return typeof v==='string'?GEO.st[v]:v;}
@@ -725,6 +697,8 @@ function dayFig(o){if(!o||!o.any)return null;var f=function(fn){return r1(sum(sl
   return {su:f(function(t){return o.sur[t];}),sh:f(function(t){return o.sho[t];}),lf:f(function(t){return Math.max(0,o.sho[t]-o.inn[t]);}),sp:f(function(t){return Math.max(0,o.sur[t]-o.out[t]);})};}
 function renderMap(st){
   if(st)lastSt=st;st=lastSt;if(!st)return;
+  if(!GEO){$('map').innerHTML='<rect width="900" height="560" fill="#f3f4f1"/><text x="450" y="270" font-size="16" font-weight="800" text-anchor="middle" fill="#6e7280">地図は設定ファイルを読み込むと表示されます</text><text x="450" y="298" font-size="12" text-anchor="middle" fill="#9a9686">店舗・ルール設定 → 設定ファイルを読み込む</text>';$('mapSide').innerHTML='';$('mpChips').innerHTML='';return;}
+  var pr=GEO.presets||[];if($('mpChips').childElementCount!==pr.length){$('mpChips').innerHTML=pr.map(function(x,i){return '<span class="chip" data-mp="'+i+'">'+esc(x.n)+'</span>';}).join('');all('[data-mp]').forEach(function(b){b.onclick=function(){var v=pr[+b.getAttribute('data-mp')].v;mapGo(v[0],v[1],v[2]);};});}
   var svg=$('map'),day=curDay==='all'?weekDays(S.week)[0]:curDay,inView=function(p){return p[0]>-60&&p[0]<MW+60&&p[1]>-60&&p[1]<MH+60;};
   $('mapDay').textContent=md(day);
   var h='<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1e64c8"/></marker>'+
@@ -734,8 +708,7 @@ function renderMap(st){
   var fz=Math.min(1.6,0.9+MV.z*0.05);
   GEO.rivers.forEach(function(r){h+='<path d="'+pathOf(r.p)+'" fill="none" stroke="#a9cde8" stroke-width="'+(2+Math.min(4,MV.z*0.4))+'" stroke-linecap="round" stroke-linejoin="round"/>';
     var m=llOf(r.p[Math.floor(r.p.length/2)]),q=proj(m[0],m[1]);if(inView(q))h+='<text x="'+q[0]+'" y="'+(q[1]-6)+'" font-size="'+(10*fz)+'" fill="#5b8fb8" font-style="italic" text-anchor="middle" paint-order="stroke" stroke="#f5f2e9" stroke-width="3">'+r.n+'</text>';});
-  h+='<text x="'+proj(35.52,139.86)[0]+'" y="'+proj(35.52,139.86)[1]+'" font-size="15" fill="#6d9bc3" font-weight="800" letter-spacing="4" text-anchor="middle">東京湾</text>';
-  h+='<text x="'+proj(35.24,139.42)[0]+'" y="'+proj(35.24,139.42)[1]+'" font-size="15" fill="#6d9bc3" font-weight="800" letter-spacing="4" text-anchor="middle">相模湾</text>';
+  (GEO.seaLabels||[]).forEach(function(L){var q=proj(L[1],L[2]);h+='<text x="'+q[0]+'" y="'+q[1]+'" font-size="15" fill="#6d9bc3" font-weight="800" letter-spacing="4" text-anchor="middle">'+L[0]+'</text>';});
   GEO.rails.forEach(function(r){h+='<path d="'+pathOf(r.p)+'" fill="none" stroke="#fff" stroke-width="'+(r.w+2.5)+'" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/><path d="'+pathOf(r.p)+'" fill="none" stroke="'+r.c+'" stroke-width="'+r.w+'"'+(r.d?' stroke-dasharray="'+r.d+'"':'')+' stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>';});
   /* 店舗の位置（実際の緯度経度） */
   var P={},boxes=[];
@@ -812,7 +785,7 @@ function renderMapSide(st,day){
   all('[data-go]',el).forEach(function(r){r.onclick=function(){MV.sel=r.getAttribute('data-go');renderMap();};});
 }
 function mapGo(lat,lng,z){MV.lat=lat;MV.lng=lng;MV.z=z;renderMap();}
-var MPRE={all:[35.608,139.71,1],center:[35.678,139.735,4.2],shinjuku:[35.6925,139.7005,26],kanagawa:[35.43,139.53,2.3]};
+
 (function(){
   var svg=$('map'),drag=null,pts={};
   function sv(e){var r=svg.getBoundingClientRect();return [(e.clientX-r.left)*MW/r.width,(e.clientY-r.top)*MH/r.height];}
@@ -826,7 +799,7 @@ var MPRE={all:[35.608,139.71,1],center:[35.678,139.735,4.2],shinjuku:[35.6925,13
   function up(e){delete pts[e.pointerId];if(!drag)return;if(drag.moved<=4&&Object.keys(pts).length===0){MV.sel=drag.store&&drag.store!==MV.sel?drag.store:(drag.store?null:MV.sel);renderMap();}if(!Object.keys(pts).length)drag=null;}
   svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',function(e){delete pts[e.pointerId];drag=null;});
   $('zIn').onclick=function(){zoomAt(MW/2,MH/2,1.4);};$('zOut').onclick=function(){zoomAt(MW/2,MH/2,1/1.4);};
-  all('[data-mp]').forEach(function(b){b.onclick=function(){var v=MPRE[b.getAttribute('data-mp')];mapGo(v[0],v[1],v[2]);};});
+
 })();
 
 /* ---------- フォーム回答 ---------- */
@@ -1080,9 +1053,9 @@ function renderSet(){
 ['rMax','rMin','rPri'].forEach(function(id){$(id).onchange=function(){S.rules={max:+$('rMax').value||60,min:+$('rMin').value||2,pri:$('rPri').value};save();toast('ルールを保存しました（自動調整を実行すると反映）');};});
 $('posAdd').onclick=function(){var v=$('posNew').value.trim();if(!v)return;if(S.pos.indexOf(v)<0)S.pos.push(v);$('posNew').value='';save();renderSet();renderLoad();};
 $('stAdd').onclick=function(){var n=$('stNew').value.trim();if(!n)return;if(storeNames().indexOf(n)>=0){toast('同じ名前の店舗があります',1);return;}S.stores.push({name:n,full:n,addr:'',st:'',lat:null,lng:null});$('stNew').value='';save();renderAll();toast(n+'を追加しました。緯度・経度と移動時間を入れてください');};
-$('cfgExport').onclick=function(){var t=JSON.stringify({app:'help-center',v:1,stores:S.stores,travel:S.travel,pos:S.pos,rules:S.rules},null,1);saveFile('ヘルプ調整_店舗設定.json',new Blob([t],{type:'application/json'}));};
+$('cfgExport').onclick=function(){var t=JSON.stringify({app:'help-center',v:1,stores:S.stores,travel:S.travel,pos:S.pos,rules:S.rules,map:GEO},null,1);saveFile('ヘルプ調整_店舗設定.json',new Blob([t],{type:'application/json'}));};
 $('cfgImport').onclick=function(){$('cfgFile').click();};
-$('cfgFile').onchange=function(){var f=this.files[0];this.value='';if(!f)return;f.text().then(function(t){var c=JSON.parse(t);if(!c.stores)throw 0;S.stores=c.stores;if(c.travel)S.travel=c.travel;if(c.pos)S.pos=c.pos;if(c.rules)S.rules=c.rules;save();curDay=null;renderAll();toast('店舗設定を読み込みました（'+c.stores.length+'店）');}).catch(function(){toast('設定ファイルが読めませんでした',1);});};
+$('cfgFile').onchange=function(){var f=this.files[0];this.value='';if(!f)return;f.text().then(function(t){var c=JSON.parse(t);if(!c.stores)throw 0;S.stores=c.stores;if(c.travel)S.travel=c.travel;if(c.pos)S.pos=c.pos;if(c.rules)S.rules=c.rules;if(c.map){S.geo=c.map;GEO=c.map;}save();curDay=null;renderAll();toast('店舗設定を読み込みました（'+c.stores.length+'店）');}).catch(function(){toast('設定ファイルが読めませんでした',1);});};
 $('resetTravel').onclick=function(){ask('移動時間を初期値に戻しますか？','書き換えた移動時間はすべて元の目安に戻ります。',function(){S.travel=flatTravel(DEF_TRAVEL);save();renderSet();});};
 
 /* ---------- サンプル ---------- */

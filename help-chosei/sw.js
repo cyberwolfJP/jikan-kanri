@@ -1,5 +1,5 @@
 // オフライン用キャッシュ。ネットにつながるときは常に最新を取りにいき、つながらないときだけ保存分を使う
-const VERSION = 'help-chosei-v1';
+const VERSION = 'help-chosei-v2';
 const FILES = ['./', './index.html', './manifest.json', './icon.png'];
 
 self.addEventListener('install', e => {
