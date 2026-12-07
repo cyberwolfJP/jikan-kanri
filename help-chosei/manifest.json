@@ -1,0 +1,12 @@
+{
+  "name": "ヘルプ調整センター",
+  "short_name": "ヘルプ調整",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#15171c",
+  "theme_color": "#15171c",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
